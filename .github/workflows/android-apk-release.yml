@@ -70,15 +70,15 @@ jobs:
         shell: bash
         run: |
           if [ ! -d "android" ]; then
-            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
             if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
               npx cap init "MESS MANAGER" "com.messmanager.app" --web-dir=dist
             fi
             npx cap add android
           else
             if [ ! -d "node_modules/@capacitor/cli" ]; then
-              npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
-            fi
+              npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
+          fi
             npx cap sync android
           fi
           chmod +x android/gradlew
