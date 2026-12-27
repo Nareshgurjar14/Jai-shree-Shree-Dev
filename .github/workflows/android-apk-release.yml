@@ -69,7 +69,7 @@ jobs:
       - name: Prepare Android project with Capacitor
         shell: bash
         run: |
-          if [ ! -d "android" ]; then
+          if [ ! -f "android/gradlew" ]; then
             npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
             if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
               npx cap init "MESS MANAGER" "com.messmanager.app" --web-dir=dist
