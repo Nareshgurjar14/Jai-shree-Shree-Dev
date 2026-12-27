@@ -78,15 +78,8 @@ jobs:
           else
             if [ ! -d "node_modules/@capacitor/cli" ]; then
               npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
-          fi
-          cat << 'EOF' > capacitor.config.json
-           {
-            "appId": "com.messmanager.app",
-            "appName": "MESS MANAGER",
-            "webDir": "dist"
-           }
-           EOF
-
+            fi
+            node -e 'const fs = require("fs"); fs.writeFileSync("capacitor.config.json", JSON.stringify({ appId: "com.messmanager.app", appName: "MESS MANAGER", webDir: "dist" }, null, 2));'
             npx cap sync android
           fi
           chmod +x android/gradlew
