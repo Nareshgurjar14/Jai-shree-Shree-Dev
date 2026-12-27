@@ -82,8 +82,10 @@ jobs:
             node -e 'const fs = require("fs"); fs.writeFileSync("capacitor.config.json", JSON.stringify({ appId: "com.messmanager.app", appName: "MESS MANAGER", webDir: "dist" }, null, 2));'
             npx cap sync android
           fi
+          if [ -f "android/gradlew" ]; then
           chmod +x android/gradlew
-
+          fi
+        
       - name: Build Android APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
