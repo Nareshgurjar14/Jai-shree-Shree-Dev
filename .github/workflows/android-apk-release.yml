@@ -74,7 +74,15 @@ jobs:
             if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
               npx cap init "MESS MANAGER" "com.messmanager.app" --web-dir=dist
             fi
+            if [ -f "android/app/google-services.json" ]; then
+              cp android/app/google-services.json /tmp/google-services.json
+            fi
+            rm -rf android
             npx cap add android
+            if [ -f "/tmp/google-services.json" ]; then
+              mkdir -p android/app
+              cp /tmp/google-services.json android/app/google-services.json
+            fi
           else
             if [ ! -d "node_modules/@capacitor/cli" ]; then
               npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
@@ -83,8 +91,9 @@ jobs:
             npx cap sync android
           fi
           if [ -f "android/gradlew" ]; then
-          chmod +x android/gradlew
+            chmod +x android/gradlew
           fi
+
         
       - name: Build Android APK
         working-directory: android
