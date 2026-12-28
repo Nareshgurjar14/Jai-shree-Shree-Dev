@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "387027603293-esa3r6ankfns2h1vqjbp6j6gj53f6s0h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.messmanager.app",
+            "certificate_hash": "b44f3a8aae675ce9de37f5b9c0a60294fafacaa8"
+          }
+        },
+        {
           "client_id": "387027603293-08eq0cqaemiha3j1dh9qatc8u99peavv.apps.googleusercontent.com",
           "client_type": 3
         }
