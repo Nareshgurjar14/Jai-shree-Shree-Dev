@@ -57,6 +57,8 @@ import {
   type UserIdDirectory,
   type UserMapping,
   type UserRole,
+  } from '../types/mess';
+
 async function getNativeGoogleIdToken(loginHint?: string): Promise<string> {
   const res = await FirebaseAuthentication.signInWithGoogle({
     ...(loginHint ? { hint: loginHint } : {}),
