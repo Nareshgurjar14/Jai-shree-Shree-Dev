@@ -98,7 +98,10 @@ jobs:
       - name: Build Android APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
-
+      - name: Print SHA fingerprints
+        working-directory: android
+        run: ./gradlew signingReport --console=plain
+        
       - name: Stage APK with versioned filename
         shell: bash
         run: |
