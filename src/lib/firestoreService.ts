@@ -1,4 +1,14 @@
-import { signInAnonymously, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import {
+  GoogleAuthProvider,
+  signInAnonymously,
+  signInWithCredential,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+
 import {
   collection,
   deleteDoc,
@@ -47,21 +57,35 @@ import {
   type UserIdDirectory,
   type UserMapping,
   type UserRole,
-} from '../types/mess';
+async function getNativeGoogleIdToken(loginHint?: string): Promise<string> {
+  const res = await FirebaseAuthentication.signInWithGoogle({
+    ...(loginHint ? { hint: loginHint } : {}),
+  });
+  const idToken = res.credential?.idToken;
+  if (!idToken) {
+    throw new Error('Native Google Sign-In did not return an idToken.');
+  }
+  return idToken;
+}
 
-// ==================== AUTH & USER ID DIRECTORY ====================
+export async function signInWithGoogle(loginHint?: string): Promise<User> {
+  if (Capacitor.isNativePlatform()) {
+    const idToken = await getNativeGoogleIdToken(loginHint);
+    const credential = GoogleAuthProvider.credential(idToken);
+    const cred = await signInWithCredential(auth, credential);
+    return cred.user;
+  }
 
-let pendingMemberUserIdAuth = false;
+  const provider = createGoogleProvider(loginHint);
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
+
 
 export function isPendingMemberUserIdAuth(): boolean {
   return pendingMemberUserIdAuth;
 }
 
-export async function signInWithGoogle(loginHint?: string): Promise<User> {
-  const provider = createGoogleProvider(loginHint);
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
-}
 
 export async function signOutUser(): Promise<void> {
   await signOut(auth);
