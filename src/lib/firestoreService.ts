@@ -1,14 +1,12 @@
-import { Capacitor } from '@capacitor/core';
-import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
-  GoogleAuthProvider,
+  RecaptchaVerifier,
   signInAnonymously,
-  signInWithCredential,
+  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
+  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
-
 import {
   collection,
   deleteDoc,
@@ -57,40 +55,72 @@ import {
   type UserIdDirectory,
   type UserMapping,
   type UserRole,
-  } from '../types/mess';
+} from '../types/mess';
 
-async function getNativeGoogleIdToken(loginHint?: string): Promise<string> {
-  const res = await FirebaseAuthentication.signInWithGoogle({
-    ...(loginHint ? { hint: loginHint } : {}),
-  });
-  const idToken = res.credential?.idToken;
-  if (!idToken) {
-    throw new Error('Native Google Sign-In did not return an idToken.');
-  }
-  return idToken;
-}
+// ==================== AUTH & USER ID DIRECTORY ====================
 
-export async function signInWithGoogle(loginHint?: string): Promise<User> {
-  if (Capacitor.isNativePlatform()) {
-    const idToken = await getNativeGoogleIdToken(loginHint);
-    const credential = GoogleAuthProvider.credential(idToken);
-    const cred = await signInWithCredential(auth, credential);
-    return cred.user;
-  }
-
-  const provider = createGoogleProvider(loginHint);
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
-}
-
+let pendingMemberUserIdAuth = false;
 
 export function isPendingMemberUserIdAuth(): boolean {
   return pendingMemberUserIdAuth;
 }
 
+export async function signInWithGoogle(loginHint?: string): Promise<User> {
+  const provider = createGoogleProvider(loginHint);
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
 
 export async function signOutUser(): Promise<void> {
+  clearPhoneRecaptcha();
   await signOut(auth);
+}
+
+let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
+let activeRecaptchaContainerId = '';
+
+export function clearPhoneRecaptcha(): void {
+  if (activeRecaptchaVerifier) {
+    try {
+      activeRecaptchaVerifier.clear();
+    } catch {
+      // ignore if container was already removed
+    }
+    activeRecaptchaVerifier = null;
+    activeRecaptchaContainerId = '';
+  }
+}
+
+export async function sendManagerPhoneOtp(
+  e164Phone: string,
+  containerId: string,
+): Promise<ConfirmationResult> {
+  // Always rebuild the verifier cleanly so retries never fail with "already rendered"
+  clearPhoneRecaptcha();
+
+  const container = document.getElementById(containerId);
+  if (!container) {
+    throw new Error('Verification widget container is not ready. Please try again.');
+  }
+  container.innerHTML = '';
+
+  activeRecaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
+    size: 'invisible',
+    'expired-callback': () => {
+      clearPhoneRecaptcha();
+    },
+  });
+  activeRecaptchaContainerId = containerId;
+
+  try {
+    const result = await signInWithPhoneNumber(auth, e164Phone, activeRecaptchaVerifier);
+    return result;
+  } catch (err) {
+    if (activeRecaptchaContainerId === containerId) {
+      clearPhoneRecaptcha();
+    }
+    throw err;
+  }
 }
 
 /**
@@ -142,7 +172,7 @@ export async function signInWithMemberUserId(
       return {
         status: 'unavailable',
         reason:
-          'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication, or ask your Food Manager to link a Gmail address to this User ID.',
+          'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication. Please contact your Food Manager.',
       };
     }
     throw err;
@@ -215,10 +245,11 @@ export async function resolveOrCreateUserMapping(
 ): Promise<UserMapping | null> {
   const existing = await fetchUserMapping(user.uid);
   const emailLower = (user.email || '').trim().toLowerCase();
+  const phoneNumber = (user.phoneNumber || '').trim();
 
   if (existing) {
     // Keep manager's User ID registered in userIdDirectory without altering existing data
-    if (existing.role === 'manager' && user.emailVerified) {
+    if (existing.role === 'manager' && (user.emailVerified || phoneNumber)) {
       await ensureUserIdDirectoryEntry({
         userId: existing.userId,
         role: 'manager',
@@ -226,7 +257,7 @@ export async function resolveOrCreateUserMapping(
         branchId: existing.branchId,
         accountId: existing.accountId,
         authUid: user.uid,
-        linkedEmail: existing.email || emailLower,
+        linkedEmail: existing.email || emailLower || undefined,
         ownerManagerUid: user.uid,
         status: existing.status,
       });
@@ -266,24 +297,42 @@ export async function resolveOrCreateUserMapping(
     }
   }
 
-  // First-time Manager registration requires verified Gmail
-  if (!user.emailVerified) {
+  // First-time Manager registration requires verified mobile number (OTP)
+  if (!phoneNumber && !user.emailVerified) {
     throw new Error(
-      'This account is not linked to any mess branch yet. Please ask your Food Manager to create your User ID.',
+      'This account is not linked to any mess branch yet. Food Managers should sign in with their mobile number OTP.',
     );
   }
 
-  const baseId = (emailLower.split('@')[0] || 'MGR')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(0, 8);
-  const userId = `MGR_${baseId || 'USER'}`;
+  const phoneDigits = phoneNumber.replace(/\D/g, '');
+  let userId = '';
+  if (phoneDigits) {
+    const candidate = `MGR_${phoneDigits.slice(-6)}`;
+    try {
+      const existingDir = await getDoc(doc(db, 'userIdDirectory', normalizeUserIdKey(candidate)));
+      if (existingDir.exists() && existingDir.data()?.ownerManagerUid !== user.uid) {
+        userId = `MGR_${phoneDigits.slice(-8)}${user.uid.slice(0, 3).toUpperCase()}`;
+      } else {
+        userId = candidate;
+      }
+    } catch {
+      userId = candidate;
+    }
+  } else {
+    const baseId = (emailLower.split('@')[0] || 'MGR')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 8);
+    userId = `MGR_${baseId || 'USER'}`;
+  }
+
   const mapping: UserMapping = {
     uid: user.uid,
     role: 'manager',
-    name: sanitizeString(user.displayName || 'Mess Manager', FIELD_LIMITS.NAME),
+    name: sanitizeString(user.displayName || 'Food Manager', FIELD_LIMITS.NAME),
     userId,
-    email: emailLower,
+    ...(emailLower ? { email: emailLower } : {}),
+    ...(phoneNumber ? { mobile: sanitizeString(phoneNumber, FIELD_LIMITS.MOBILE) } : {}),
     status: 'active',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -296,7 +345,7 @@ export async function resolveOrCreateUserMapping(
       role: 'manager',
       name: mapping.name,
       authUid: user.uid,
-      linkedEmail: emailLower,
+      ...(emailLower ? { linkedEmail: emailLower } : {}),
       ownerManagerUid: user.uid,
       status: 'active',
     });
@@ -467,13 +516,14 @@ export async function createBranch(params: {
   const mgrAccountId = makeId('mgr');
   const uid = params.userMapping.uid;
 
+  const cleanEmail = sanitizeString(params.userEmail.trim().toLowerCase(), FIELD_LIMITS.EMAIL);
   const branchPayload = {
     branchName: sanitizeString(params.branchName, FIELD_LIMITS.NAME),
     address: sanitizeString(params.address, FIELD_LIMITS.ADDRESS),
     managerName: sanitizeString(params.managerName, FIELD_LIMITS.NAME),
     managerMobile: sanitizeString(params.managerMobile, FIELD_LIMITS.MOBILE),
     managerUid: uid,
-    managerEmail: sanitizeString(params.userEmail.toLowerCase(), FIELD_LIMITS.EMAIL),
+    ...(cleanEmail ? { managerEmail: cleanEmail } : {}),
     managerUserId: sanitizeString(params.userMapping.userId, FIELD_LIMITS.USER_ID),
     currentIrregularPrice: Math.max(0, Math.min(FIELD_LIMITS.MAX_DIET_PRICE, params.irregularPrice)),
     createdAt: serverTimestamp(),
@@ -493,7 +543,7 @@ export async function createBranch(params: {
       address: branchPayload.address,
       status: 'active',
       dietType: 'none',
-      linkedEmail: branchPayload.managerEmail,
+      ...(cleanEmail ? { linkedEmail: cleanEmail } : {}),
       authUid: uid,
       hasAvatar: false,
       hasQr: false,
@@ -527,7 +577,7 @@ export async function createBranch(params: {
       branchId,
       accountId: mgrAccountId,
       authUid: uid,
-      linkedEmail: branchPayload.managerEmail,
+      ...(cleanEmail ? { linkedEmail: cleanEmail } : {}),
       ownerManagerUid: uid,
       status: 'active',
       updatedAt: serverTimestamp(),

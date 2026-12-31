@@ -38,6 +38,7 @@ export interface FirestoreErrorInfo {
     userId?: string | null;
     email?: string | null;
     emailVerified?: boolean | null;
+    phoneNumber?: string | null;
     isAnonymous?: boolean | null;
     tenantId?: string | null;
     providerInfo?: {
@@ -58,6 +59,7 @@ export function handleFirestoreError(
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
       emailVerified: auth.currentUser?.emailVerified,
+      phoneNumber: auth.currentUser?.phoneNumber,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
       providerInfo:
@@ -90,10 +92,37 @@ export function formatReadableError(error: unknown): string {
     // Plain error message
   }
   if (raw.includes('auth/popup-closed-by-user')) {
-    return 'Google sign-in popup was closed before completing login.';
+    return 'Sign-in popup was closed before completing login.';
+  }
+  if (raw.includes('auth/cancelled-popup-request')) {
+    return 'Sign-in was cancelled because another popup was opened. Please try again.';
   }
   if (raw.includes('auth/popup-blocked')) {
     return 'Popup blocked by browser. Please allow popups for this site and try again.';
+  }
+  if (raw.includes('auth/operation-not-allowed')) {
+    return 'Mobile OTP sign-in is not enabled yet in Firebase Console. Please enable Phone under Authentication → Sign-in method.';
+  }
+  if (raw.includes('auth/billing-not-enabled')) {
+    return 'SMS OTP requires Firebase Phone Auth billing or test phone numbers configured in Firebase Console (Authentication → Sign-in method → Phone).';
+  }
+  if (raw.includes('auth/invalid-phone-number')) {
+    return 'Please enter a valid mobile number (10 digits for India +91, or full number with country code).';
+  }
+  if (raw.includes('auth/invalid-verification-code')) {
+    return 'The 6-digit OTP entered is incorrect. Please check and try again.';
+  }
+  if (raw.includes('auth/code-expired')) {
+    return 'This OTP has expired. Please tap Resend OTP to get a new code.';
+  }
+  if (raw.includes('auth/too-many-requests')) {
+    return 'Too many OTP attempts. Please wait a few minutes and try again.';
+  }
+  if (raw.includes('auth/captcha-check-failed') || raw.includes('auth/invalid-app-credential')) {
+    return 'Security verification (reCAPTCHA) failed. Please refresh and ensure this domain is authorized in Firebase Authentication.';
+  }
+  if (raw.includes('auth/quota-exceeded')) {
+    return 'Daily SMS OTP quota exceeded. Please try again later.';
   }
   return raw;
 }

@@ -10,6 +10,7 @@
         "name": { "type": "string", "maxLength": 120 },
         "userId": { "type": "string", "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 20 },
         "branchId": { "type": "string", "maxLength": 128 },
         "accountId": { "type": "string", "maxLength": 128 },
         "status": { "type": "string", "enum": ["active", "inactive"] },

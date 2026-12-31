@@ -47,7 +47,7 @@ export function BranchView({
   const [branchName, setBranchName] = useState('');
   const [address, setAddress] = useState('');
   const [managerName, setManagerName] = useState(userMapping.name || '');
-  const [managerMobile, setManagerMobile] = useState('');
+  const [managerMobile, setManagerMobile] = useState(userMapping.mobile || '');
   const [irregularPrice, setIrregularPrice] = useState('50');
 
   // Edit active branch state
@@ -198,7 +198,7 @@ export function BranchView({
                     {userMapping.name}
                   </h1>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Food Manager · {userEmail}
+                    Food Manager · {userEmail || userMapping.mobile || userMapping.userId}
                   </p>
                 </div>
               </div>

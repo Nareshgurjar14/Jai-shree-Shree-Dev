@@ -19,6 +19,7 @@ export interface UserMapping {
   name: string;
   userId: string;
   email?: string;
+  mobile?: string;
   branchId?: string;
   accountId?: string;
   status: AccountStatus;
@@ -233,4 +234,33 @@ export const USER_ID_PATTERN = /^[a-zA-Z0-9_-]{3,40}$/;
 
 export function normalizeUserIdKey(userId: string): string {
   return userId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+}
+
+/**
+ * Normalizes a mobile number into E.164 format (defaults to +91 for 10-digit Indian numbers).
+ * Returns null if the input does not look like a valid phone number.
+ */
+export function normalizePhoneE164(raw: string, defaultCountryCode = '+91'): string | null {
+  const cleaned = raw.trim().replace(/[\s()-]/g, '');
+  if (!cleaned) return null;
+
+  if (cleaned.startsWith('+')) {
+    const digits = cleaned.slice(1).replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 15) return null;
+    return `+${digits}`;
+  }
+
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length === 10) {
+    const ccDigits = defaultCountryCode.replace(/\D/g, '') || '91';
+    return `+${ccDigits}${digits}`;
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    const ccDigits = defaultCountryCode.replace(/\D/g, '') || '91';
+    return `+${ccDigits}${digits.slice(1)}`;
+  }
+  if (digits.length >= 11 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  return null;
 }
