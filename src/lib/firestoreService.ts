@@ -166,13 +166,124 @@ export async function signInWithMemberUserId(
       code === 'auth/operation-not-allowed' ||
       code === 'auth/admin-restricted-operation'
     ) {
-      if (entry.linkedEmail) {
-        return { status: 'needs_linked_gmail' };
-      }
       return {
         status: 'unavailable',
         reason:
-          'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication. Please contact your Food Manager.',
+          'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication (Authentication → Sign-in method → Anonymous).',
+      };
+    }
+    throw err;
+  } finally {
+    pendingMemberUserIdAuth = false;
+  }
+}
+
+/**
+ * Authenticates a Food Manager using ONLY their User ID.
+ * First-time Food Managers enter "Manager" to create their account and set up their branch.
+ * Returning Food Managers enter "Manager" (or their renamed Manager User ID) on any device
+ * to access all branches and data owned by that ID.
+ */
+export async function signInWithManagerUserId(
+  rawUserId: string,
+): Promise<
+  | { status: 'ok'; mapping: UserMapping }
+  | { status: 'unavailable'; reason: string }
+> {
+  const trimmed = rawUserId.trim();
+  const key = normalizeUserIdKey(trimmed);
+  if (!USER_ID_PATTERN.test(key)) {
+    return {
+      status: 'unavailable',
+      reason: 'User ID must be 3-40 characters using only letters, numbers, _ or -.',
+    };
+  }
+
+  const entry = await lookupUserIdDirectory(trimmed);
+  if (entry) {
+    if (entry.role !== 'manager') {
+      const roleLabel = entry.role === 'consumer' ? 'Food Consumer' : 'Food Seller';
+      return {
+        status: 'unavailable',
+        reason: `This User ID belongs to a ${roleLabel} account. Please switch to the ${
+          entry.role === 'consumer' ? 'Consumer' : 'Seller'
+        } tab.`,
+      };
+    }
+    if (entry.status !== 'active') {
+      return {
+        status: 'unavailable',
+        reason: 'This Food Manager account is currently inactive.',
+      };
+    }
+
+    pendingMemberUserIdAuth = true;
+    try {
+      const cred = await signInAnonymously(auth);
+      const mapping: UserMapping = {
+        uid: cred.user.uid,
+        role: 'manager',
+        name: sanitizeString(entry.name || 'Food Manager', FIELD_LIMITS.NAME),
+        userId: entry.userId,
+        managerUid: entry.ownerManagerUid,
+        ...(entry.branchId ? { branchId: entry.branchId } : {}),
+        ...(entry.accountId ? { accountId: entry.accountId } : {}),
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(doc(db, 'users', cred.user.uid), mapping);
+      return { status: 'ok', mapping };
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/admin-restricted-operation'
+      ) {
+        return {
+          status: 'unavailable',
+          reason:
+            'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication (Authentication → Sign-in method → Anonymous).',
+        };
+      }
+      throw err;
+    } finally {
+      pendingMemberUserIdAuth = false;
+    }
+  }
+
+  // First-time Food Manager login with default User ID "Manager"
+  if (key !== 'manager') {
+    return {
+      status: 'unavailable',
+      reason: 'User ID not found. For first-time Food Manager login, enter "Manager" as your User ID.',
+    };
+  }
+
+  pendingMemberUserIdAuth = true;
+  try {
+    const cred = await signInAnonymously(auth);
+    const mapping: UserMapping = {
+      uid: cred.user.uid,
+      role: 'manager',
+      name: 'Food Manager',
+      userId: 'Manager',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', cred.user.uid), mapping);
+    return { status: 'ok', mapping };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (
+      code === 'auth/operation-not-allowed' ||
+      code === 'auth/admin-restricted-operation'
+    ) {
+      return {
+        status: 'unavailable',
+        reason:
+          'User ID-only sign-in requires Anonymous Auth to be enabled in Firebase Authentication (Authentication → Sign-in method → Anonymous).',
       };
     }
     throw err;
@@ -444,7 +555,7 @@ export async function changeAccountUserId(params: {
         managerUserId: trimmed,
         updatedAt: serverTimestamp(),
       });
-      batch.update(doc(db, 'users', params.managerUid), {
+      batch.update(doc(db, 'users', auth.currentUser?.uid || params.managerUid), {
         userId: trimmed,
         updatedAt: serverTimestamp(),
       });
@@ -514,7 +625,8 @@ export async function createBranch(params: {
 }): Promise<Branch> {
   const branchId = makeId('br');
   const mgrAccountId = makeId('mgr');
-  const uid = params.userMapping.uid;
+  const sessionUid = params.userMapping.uid;
+  const ownerUid = params.userMapping.managerUid || params.userMapping.uid;
 
   const cleanEmail = sanitizeString(params.userEmail.trim().toLowerCase(), FIELD_LIMITS.EMAIL);
   const branchPayload = {
@@ -522,7 +634,7 @@ export async function createBranch(params: {
     address: sanitizeString(params.address, FIELD_LIMITS.ADDRESS),
     managerName: sanitizeString(params.managerName, FIELD_LIMITS.NAME),
     managerMobile: sanitizeString(params.managerMobile, FIELD_LIMITS.MOBILE),
-    managerUid: uid,
+    managerUid: ownerUid,
     ...(cleanEmail ? { managerEmail: cleanEmail } : {}),
     managerUserId: sanitizeString(params.userMapping.userId, FIELD_LIMITS.USER_ID),
     currentIrregularPrice: Math.max(0, Math.min(FIELD_LIMITS.MAX_DIET_PRICE, params.irregularPrice)),
@@ -544,10 +656,10 @@ export async function createBranch(params: {
       status: 'active',
       dietType: 'none',
       ...(cleanEmail ? { linkedEmail: cleanEmail } : {}),
-      authUid: uid,
+      authUid: ownerUid,
       hasAvatar: false,
       hasQr: false,
-      createdByUid: uid,
+      createdByUid: sessionUid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -559,12 +671,12 @@ export async function createBranch(params: {
       price: branchPayload.currentIrregularPrice,
       effectiveDate: today,
       note: 'Initial irregular diet price',
-      updatedByUid: uid,
+      updatedByUid: sessionUid,
       updatedByName: branchPayload.managerName,
       createdAt: serverTimestamp(),
     });
 
-    batch.update(doc(db, 'users', uid), {
+    batch.update(doc(db, 'users', sessionUid), {
       name: branchPayload.managerName,
       branchId,
       updatedAt: serverTimestamp(),
@@ -576,9 +688,9 @@ export async function createBranch(params: {
       name: branchPayload.managerName,
       branchId,
       accountId: mgrAccountId,
-      authUid: uid,
+      authUid: ownerUid,
       ...(cleanEmail ? { linkedEmail: cleanEmail } : {}),
-      ownerManagerUid: uid,
+      ownerManagerUid: ownerUid,
       status: 'active',
       updatedAt: serverTimestamp(),
     });
@@ -656,7 +768,7 @@ export async function createMemberAccount(params: {
     ...(cleanEmail ? { linkedEmail: sanitizeString(cleanEmail, FIELD_LIMITS.EMAIL) } : {}),
     hasAvatar: false,
     hasQr: false,
-    createdByUid: params.managerUid,
+    createdByUid: auth.currentUser?.uid || params.managerUid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -770,7 +882,7 @@ export async function updateMemberAccount(
         managerMobile: sanitizeString(updates.mobile, FIELD_LIMITS.MOBILE),
         updatedAt: serverTimestamp(),
       });
-      batch.update(doc(db, 'users', managerUid), {
+      batch.update(doc(db, 'users', auth.currentUser?.uid || managerUid), {
         userId: sanitizeString(newUserId, FIELD_LIMITS.USER_ID),
         name: sanitizeString(updates.name, FIELD_LIMITS.NAME),
         updatedAt: serverTimestamp(),

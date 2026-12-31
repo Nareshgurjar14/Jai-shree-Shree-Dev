@@ -299,7 +299,7 @@ export function AccountProfileView({
         branchId: branch.id,
         account,
         newUserId,
-        managerUid: userMapping.uid,
+        managerUid: userMapping.managerUid || userMapping.uid,
         userMapping,
       });
       setChangeIdOpen(false);
@@ -371,7 +371,7 @@ export function AccountProfileView({
           dietType: editDietType,
           linkedEmail: editEmail,
         },
-        userMapping.uid,
+        userMapping.managerUid || userMapping.uid,
       );
       setEditAccOpen(false);
       onToast('success', 'Account details updated.');
@@ -385,7 +385,7 @@ export function AccountProfileView({
   const handleDeleteAccount = async () => {
     setEditAccBusy(true);
     try {
-      await deleteMemberAccount(branch.id, account, userMapping.uid);
+      await deleteMemberAccount(branch.id, account, userMapping.managerUid || userMapping.uid);
       setDeleteAccOpen(false);
       onToast('success', `Account "${account.name}" deleted.`);
       onAccountDeleted();

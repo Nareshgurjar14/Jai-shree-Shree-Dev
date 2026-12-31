@@ -118,7 +118,7 @@ function MessManagerShell() {
     async (user: User, mapping: UserMapping) => {
       setUserMapping(mapping);
       if (mapping.role === 'manager') {
-        const list = await fetchManagerBranches(user.uid);
+        const list = await fetchManagerBranches(mapping.managerUid || user.uid);
         setBranches(list);
         let savedId: string | null = null;
         try {
@@ -485,7 +485,11 @@ function MessManagerShell() {
       !syncedBranchIdsRef.current.has(activeBranch.id)
     ) {
       syncedBranchIdsRef.current.add(activeBranch.id);
-      syncBranchUserIdsToDirectory(activeBranch, accounts, userMapping.uid).catch(() => {});
+      syncBranchUserIdsToDirectory(
+        activeBranch,
+        accounts,
+        userMapping.managerUid || userMapping.uid,
+      ).catch(() => {});
     }
   }, [userMapping, activeBranch, accounts]);
 
@@ -812,7 +816,7 @@ function MessManagerShell() {
               mediaMap={mediaMap}
               isManager={isManager}
               viewerRole={userMapping.role}
-              managerUid={userMapping.uid}
+              managerUid={userMapping.managerUid || userMapping.uid}
               onSelectAccount={(acc) => {
                 setSelectedAccountId(acc.id);
                 setSection('profile');

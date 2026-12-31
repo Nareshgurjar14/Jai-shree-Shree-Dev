@@ -22,8 +22,21 @@ service cloud.firestore {
         && request.auth.token.phone_number.size() >= 10;
     }
 
+    function isActiveManagerUser() {
+      return isSignedIn()
+        && exists(userMappingPath(request.auth.uid))
+        && get(userMappingPath(request.auth.uid)).data.role == 'manager'
+        && get(userMappingPath(request.auth.uid)).data.status == 'active';
+    }
+
+    function effectiveManagerUid() {
+      return isActiveManagerUser() && ('managerUid' in get(userMappingPath(request.auth.uid)).data)
+        ? get(userMappingPath(request.auth.uid)).data.managerUid
+        : request.auth.uid;
+    }
+
     function isVerifiedManagerAuth() {
-      return isVerifiedEmail() || isVerifiedPhone();
+      return isVerifiedEmail() || isVerifiedPhone() || isActiveManagerUser();
     }
 
     function isBootstrappedAdmin() {
@@ -79,7 +92,14 @@ service cloud.firestore {
     function isBranchManager(branchId) {
       return isSignedIn()
         && branchExists(branchId)
-        && get(branchPath(branchId)).data.managerUid == request.auth.uid;
+        && (
+          get(branchPath(branchId)).data.managerUid == request.auth.uid
+          || (
+            isActiveManagerUser()
+            && ('managerUid' in get(userMappingPath(request.auth.uid)).data)
+            && get(userMappingPath(request.auth.uid)).data.managerUid == get(branchPath(branchId)).data.managerUid
+          )
+        );
     }
 
     function userMappingPath(uid) {
@@ -104,7 +124,7 @@ service cloud.firestore {
     // ==================== VALIDATION BLUEPRINTS ====================
     function isValidUserMapping(data) {
       return data.keys().hasAll(['uid', 'role', 'name', 'userId', 'status'])
-        && data.keys().hasOnly(['uid', 'role', 'name', 'userId', 'email', 'mobile', 'branchId', 'accountId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'name', 'userId', 'email', 'mobile', 'branchId', 'accountId', 'managerUid', 'status', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.role in ['manager', 'consumer', 'seller']
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -113,6 +133,7 @@ service cloud.firestore {
         && isOptString(data, 'mobile', 20)
         && isOptString(data, 'branchId', 128)
         && isOptString(data, 'accountId', 128)
+        && isOptString(data, 'managerUid', 128)
         && data.status in ['active', 'inactive']
         && isOptTimestamp(data, 'createdAt')
         && isOptTimestamp(data, 'updatedAt');
@@ -280,26 +301,26 @@ service cloud.firestore {
     // Single-document lookup allowed for User ID sign-in verification; listing restricted to owner manager.
     match /userIdDirectory/{userIdLower} {
       allow get: if isValidUserId(userIdLower);
-      allow list: if isVerifiedManagerAuth() && resource.data.ownerManagerUid == request.auth.uid;
+      allow list: if isVerifiedManagerAuth() && resource.data.ownerManagerUid == effectiveManagerUid();
 
       allow create: if isVerifiedManagerAuth()
         && isValidUserId(userIdLower)
         && isValidUserIdDirectory(incoming())
         && incoming().userId.lower() == userIdLower
-        && incoming().ownerManagerUid == request.auth.uid
+        && incoming().ownerManagerUid == effectiveManagerUid()
         && incoming().updatedAt == request.time;
 
       allow update: if isVerifiedManagerAuth()
         && isValidUserId(userIdLower)
         && isValidUserIdDirectory(incoming())
-        && existing().ownerManagerUid == request.auth.uid
-        && incoming().ownerManagerUid == request.auth.uid
+        && existing().ownerManagerUid == effectiveManagerUid()
+        && incoming().ownerManagerUid == effectiveManagerUid()
         && incoming().userId.lower() == userIdLower
         && incoming().updatedAt == request.time;
 
       allow delete: if isVerifiedManagerAuth()
         && isValidUserId(userIdLower)
-        && existing().ownerManagerUid == request.auth.uid;
+        && existing().ownerManagerUid == effectiveManagerUid();
     }
 
     // ==================== /users/{uid} ====================
@@ -350,6 +371,34 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.status == 'active'
           && incoming().createdAt == request.time
         )
+        ||
+        (
+          // First-time Food Manager login with default User ID "Manager"
+          request.auth.uid == uid
+          && incoming().uid == uid
+          && incoming().role == 'manager'
+          && incoming().userId.lower() == 'manager'
+          && incoming().status == 'active'
+          && !('managerUid' in incoming())
+          && !exists(/databases/$(database)/documents/userIdDirectory/manager)
+          && incoming().createdAt == request.time
+        )
+        ||
+        (
+          // Returning Food Manager login using an active Manager User ID in userIdDirectory
+          request.auth.uid == uid
+          && incoming().uid == uid
+          && incoming().role == 'manager'
+          && incoming().status == 'active'
+          && exists(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower()))
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.role == 'manager'
+          && get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.status == 'active'
+          && (
+            !('managerUid' in incoming())
+            || incoming().managerUid == get(/databases/$(database)/documents/userIdDirectory/$(incoming().userId.lower())).data.ownerManagerUid
+          )
+          && incoming().createdAt == request.time
+        )
       );
 
       allow update: if isSignedIn() && isValidId(uid) && isValidUserMapping(incoming()) && (
@@ -384,50 +433,52 @@ service cloud.firestore {
       allow get: if (isVerifiedEmail() && request.auth.token.email.lower() == emailLower)
         || (isVerifiedManagerAuth() && resource != null && isBranchManager(resource.data.branchId))
         || isBootstrappedAdmin();
-      allow list: if isVerifiedManagerAuth() && resource.data.managerUid == request.auth.uid;
+      allow list: if isVerifiedManagerAuth() && resource.data.managerUid == effectiveManagerUid();
 
       allow create: if isVerifiedManagerAuth()
         && isValidEmailInvite(incoming())
         && incoming().email.lower() == emailLower
-        && incoming().managerUid == request.auth.uid
+        && incoming().managerUid == effectiveManagerUid()
         && isBranchManager(incoming().branchId)
         && incoming().createdAt == request.time;
 
       allow update: if isVerifiedManagerAuth()
         && isValidEmailInvite(incoming())
         && incoming().email.lower() == emailLower
-        && incoming().managerUid == request.auth.uid
-        && existing().managerUid == request.auth.uid
+        && incoming().managerUid == effectiveManagerUid()
+        && existing().managerUid == effectiveManagerUid()
         && isBranchManager(existing().branchId)
         && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name', 'userId', 'accountId']);
 
       allow delete: if isVerifiedManagerAuth()
-        && existing().managerUid == request.auth.uid;
+        && existing().managerUid == effectiveManagerUid();
     }
 
     // ==================== /branches/{branchId} ====================
     match /branches/{branchId} {
       allow get: if isSignedIn() && isValidId(branchId) && (
         existing().managerUid == request.auth.uid
+        || isBranchManager(branchId)
         || isBranchMember(branchId)
         || isBootstrappedAdmin()
       );
       allow list: if isSignedIn() && (
         resource.data.managerUid == request.auth.uid
+        || (isActiveManagerUser() && resource.data.managerUid == effectiveManagerUid())
         || isBootstrappedAdmin()
       );
 
       allow create: if isVerifiedManagerAuth()
         && isValidId(branchId)
         && isValidBranch(incoming())
-        && incoming().managerUid == request.auth.uid
+        && incoming().managerUid == effectiveManagerUid()
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isVerifiedManagerAuth()
         && isValidId(branchId)
         && isValidBranch(incoming())
-        && existing().managerUid == request.auth.uid
+        && isBranchManager(branchId)
         && incoming().managerUid == existing().managerUid
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['branchName', 'address', 'managerName', 'managerMobile', 'managerEmail', 'managerUserId', 'currentIrregularPrice', 'updatedAt'])
@@ -435,7 +486,7 @@ service cloud.firestore {
 
       allow delete: if isVerifiedManagerAuth()
         && isValidId(branchId)
-        && existing().managerUid == request.auth.uid;
+        && isBranchManager(branchId);
 
       // ---------- /branches/{branchId}/accounts/{accountId} ----------
       match /accounts/{accountId} {

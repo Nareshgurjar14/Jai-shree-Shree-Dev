@@ -13,6 +13,7 @@
         "mobile": { "type": "string", "maxLength": 20 },
         "branchId": { "type": "string", "maxLength": 128 },
         "accountId": { "type": "string", "maxLength": 128 },
+        "managerUid": { "type": "string", "maxLength": 128 },
         "status": { "type": "string", "enum": ["active", "inactive"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

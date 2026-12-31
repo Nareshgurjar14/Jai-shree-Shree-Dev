@@ -22,6 +22,7 @@ export interface UserMapping {
   mobile?: string;
   branchId?: string;
   accountId?: string;
+  managerUid?: string;
   status: AccountStatus;
   createdAt?: unknown;
   updatedAt?: unknown;
