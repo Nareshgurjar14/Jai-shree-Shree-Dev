@@ -754,45 +754,52 @@ function MessManagerShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
-        {/* Compact Mobile Top Header */}
-        <header className="lg:hidden sticky top-0 z-30 glass-panel border-x-0 border-t-0 px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <MessLogo className="w-7 h-7 sm:w-8 sm:h-8" rounded="rounded-lg sm:rounded-xl" />
-            <span className="font-display font-extrabold text-sm sm:text-base tracking-tight truncate">
-              Mess Manager
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {isManager && (
+        {/* Compact Mobile Top Header (positioned slightly below top edge / status bar) */}
+        <div className="lg:hidden sticky top-0 z-30 pt-safe-header px-3 pb-1.5">
+          <header className="glass-panel rounded-2xl px-2.5 sm:px-3.5 h-12 sm:h-14 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <MessLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" rounded="rounded-lg sm:rounded-xl" />
+              <div className="min-w-0">
+                <p className="font-display font-extrabold text-sm sm:text-base tracking-tight truncate leading-tight">
+                  Mess Manager
+                </p>
+                <p className="text-[10px] sm:text-[11px] font-semibold text-sky-700 dark:text-sky-300 truncate leading-tight">
+                  {userMapping.name}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {isManager && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('settings')}
+                  className="min-w-[36px] min-h-[36px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-primary)] hover:bg-sky-500/10 cursor-pointer"
+                  aria-label="Branch settings"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => handleNavigate('settings')}
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-primary)] hover:bg-sky-500/10 cursor-pointer"
-                aria-label="Branch settings"
+                onClick={toggleTheme}
+                className="min-w-[36px] min-h-[36px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-primary)] hover:bg-sky-500/10 cursor-pointer"
+                aria-label="Toggle theme"
               >
-                <Settings className="w-4 h-4" />
+                {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--text-primary)] hover:bg-sky-500/10 cursor-pointer"
-              aria-label="Toggle theme"
-            >
-              {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-pay hover:bg-rose-500/10 cursor-pointer"
-              aria-label="Logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="min-w-[36px] min-h-[36px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl flex items-center justify-center text-pay hover:bg-rose-500/10 cursor-pointer"
+                aria-label="Logout"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+        </div>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-5 pb-18 sm:pb-20 lg:pb-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-1.5 pb-18 sm:py-5 sm:pb-20 lg:pb-8">
           {section === 'dashboard' && isManager && (
             <DashboardView
               branch={activeBranch}

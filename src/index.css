@@ -185,6 +185,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pt-safe-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.875rem);
+}
+
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
