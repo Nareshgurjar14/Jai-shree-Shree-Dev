@@ -215,13 +215,13 @@ service cloud.firestore {
 
     function isValidTransaction(data) {
       return data.keys().hasAll(['txId', 'branchId', 'accountId', 'accountType', 'accountName', 'category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'entryByUid', 'entryByName', 'entryByRole'])
-        && data.keys().hasOnly(['txId', 'branchId', 'accountId', 'accountType', 'accountName', 'category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'refId', 'entryByUid', 'entryByName', 'entryByRole', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['txId', 'branchId', 'accountId', 'accountType', 'accountName', 'category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'refId', 'approvalStatus', 'reviewedByUid', 'reviewedByName', 'rejectionReason', 'entryByUid', 'entryByName', 'entryByRole', 'createdAt', 'updatedAt'])
         && isValidId(data.txId)
         && isValidId(data.branchId)
         && isValidId(data.accountId)
         && data.accountType in ['consumer', 'seller', 'manager']
         && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 120
-        && data.category in ['diet_charge', 'regular_diet_charge', 'manual_received', 'manual_spent', 'goods_supplied', 'transfer_in', 'transfer_out']
+        && data.category in ['diet_charge', 'regular_diet_charge', 'manual_received', 'manual_spent', 'manual_consumed', 'goods_supplied', 'transfer_in', 'transfer_out']
         && data.amount is number && data.amount >= 0 && data.amount <= 10000000
         && data.signedAmount is number && data.signedAmount >= -10000000 && data.signedAmount <= 10000000
         && isValidDateStr(data.date)
@@ -230,6 +230,10 @@ service cloud.firestore {
         && isOptString(data, 'paymentMethod', 60)
         && isOptString(data, 'counterparty', 160)
         && isOptString(data, 'refId', 128)
+        && (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected'])
+        && isOptString(data, 'reviewedByUid', 128)
+        && isOptString(data, 'reviewedByName', 120)
+        && isOptString(data, 'rejectionReason', 240)
         && data.entryByUid is string && data.entryByUid.size() <= 128
         && data.entryByName is string && data.entryByName.size() >= 1 && data.entryByName.size() <= 120
         && data.entryByRole in ['manager', 'consumer', 'seller']
@@ -601,26 +605,37 @@ service cloud.firestore {
           && (
             isBranchManager(branchId)
             || (
-              // Consumer: irregular diet charge or manual entry in OWN account
+              // Consumer: irregular diet charge (direct) or manual entry (pending approval) in OWN account
               isBranchMember(branchId)
               && userRole() == 'consumer'
               && incoming().accountId == userAccountId()
-              && incoming().category in ['diet_charge', 'manual_received', 'manual_spent']
+              && (
+                incoming().category == 'diet_charge'
+                || (
+                  incoming().category in ['manual_received', 'manual_spent', 'manual_consumed']
+                  && ('approvalStatus' in incoming())
+                  && incoming().approvalStatus == 'pending'
+                )
+              )
             )
             || (
-              // Consumer: manual entry in a Food Seller account
+              // Consumer: manual entry in a Food Seller account (pending approval)
               isBranchMember(branchId)
               && userRole() == 'consumer'
               && incoming().accountType == 'seller'
               && incoming().category in ['goods_supplied', 'manual_received']
+              && ('approvalStatus' in incoming())
+              && incoming().approvalStatus == 'pending'
             )
             || (
-              // Seller: manual entry in OWN account
+              // Seller: manual entry in OWN account (pending approval)
               isBranchMember(branchId)
               && userRole() == 'seller'
               && incoming().accountId == userAccountId()
               && incoming().accountType == 'seller'
               && incoming().category in ['goods_supplied', 'manual_received']
+              && ('approvalStatus' in incoming())
+              && incoming().approvalStatus == 'pending'
             )
           );
 
@@ -633,7 +648,8 @@ service cloud.firestore {
           && incoming().txId == existing().txId
           && incoming().entryByUid == existing().entryByUid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'updatedAt'])
+          && (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'amount', 'signedAmount', 'date', 'monthKey', 'description', 'paymentMethod', 'counterparty', 'approvalStatus', 'reviewedByUid', 'reviewedByName', 'rejectionReason', 'updatedAt'])
           && incoming().updatedAt == request.time;
 
         allow delete: if isVerifiedManagerAuth()

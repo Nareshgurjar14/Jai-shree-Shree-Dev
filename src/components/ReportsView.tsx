@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { isTransactionApproved } from '../lib/accounting';
 import {
   exportToCSV,
   formatIndianDateNumeric,
@@ -62,7 +63,7 @@ export function ReportsView({
   }, [groupChartData]);
 
   const monthTxs = useMemo(
-    () => transactions.filter((t) => t.monthKey === monthKey),
+    () => transactions.filter((t) => t.monthKey === monthKey && isTransactionApproved(t)),
     [transactions, monthKey],
   );
 
@@ -107,6 +108,7 @@ export function ReportsView({
       'Amount (INR)',
       'Signed Effect',
       'Payment Method',
+      'Status',
       'Description',
       'Entry By',
     ];
@@ -121,6 +123,7 @@ export function ReportsView({
         t.amount,
         t.signedAmount,
         t.paymentMethod || '',
+        t.approvalStatus || 'approved',
         t.description,
         t.entryByName,
       ]);

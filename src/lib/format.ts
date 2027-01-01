@@ -142,6 +142,8 @@ export function getCategoryLabel(category: string): string {
       return 'Money Received';
     case 'manual_spent':
       return 'Money Spent';
+    case 'manual_consumed':
+      return 'Consumed Amount';
     case 'goods_supplied':
       return 'Goods Supplied';
     case 'transfer_in':

@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { getInitials } from '../lib/format';
 import type { ToastMessage } from '../types/mess';
 
-export const MESS_LOGO_SRC = '/assets/aistudio/IMG_20261221_232636_d0f02ee6.png';
+export const MESS_LOGO_SRC = '/assets/aistudio/1797876970055_d299f33c.png';
 
 /** Official Mess Manager brand logo matching the provided reference image */
 export function MessLogo({
@@ -15,12 +15,12 @@ export function MessLogo({
 }) {
   return (
     <div
-      className={`${className} ${rounded} overflow-hidden shrink-0 shadow-md ring-2 ring-white/85 dark:ring-sky-300/30 bg-[#f4f9ff]`}
+      className={`${className} ${rounded} overflow-hidden shrink-0 shadow-md ring-2 ring-white/85 dark:ring-sky-300/30 bg-white`}
     >
       <img
         src={MESS_LOGO_SRC}
         alt="Mess Manager logo"
-        className="w-full h-full object-cover object-center select-none"
+        className="w-full h-full object-contain object-center select-none scale-110"
         draggable={false}
       />
     </div>

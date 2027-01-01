@@ -8,10 +8,33 @@ import type {
 } from '../types/mess';
 
 /**
+ * Returns true if a transaction is approved and should count toward account balances.
+ * Historical transactions without `approvalStatus` are treated as approved so existing data stays intact.
+ */
+export function isTransactionApproved(tx: LedgerTransaction): boolean {
+  return !tx.approvalStatus || tx.approvalStatus === 'approved';
+}
+
+/**
+ * Returns true if a transaction belongs to a manual entry category eligible for approval tracking.
+ */
+export function isManualApprovalCategory(category: LedgerTransaction['category']): boolean {
+  return (
+    category === 'manual_spent' ||
+    category === 'manual_consumed' ||
+    category === 'goods_supplied' ||
+    category === 'manual_received'
+  );
+}
+
+/**
  * Authoritative accounting ledger calculation for a single account up to selected month.
  * Sign convention:
  *   Positive signedAmount => To Pay (mess owes account)
  *   Negative signedAmount => To Receive (account owes mess)
+ *
+ * Only approved transactions affect balances and totals; pending/rejected entries
+ * remain in `monthTransactions` and `allTransactionsUpToMonth` for transparent history display.
  */
 export function computeAccountSummary(
   accountId: string,
@@ -24,33 +47,40 @@ export function computeAccountSummary(
     .filter((t) => t.monthKey <= monthKey)
     .sort((a, b) => (a.date === b.date ? b.txId.localeCompare(a.txId) : b.date.localeCompare(a.date)));
 
-  const priorTxs = allUpToMonth.filter((t) => t.monthKey < monthKey);
   const monthTxs = allUpToMonth.filter((t) => t.monthKey === monthKey);
+  const approvedAllUpToMonth = allUpToMonth.filter(isTransactionApproved);
+  const approvedPriorTxs = approvedAllUpToMonth.filter((t) => t.monthKey < monthKey);
+  const approvedMonthTxs = approvedAllUpToMonth.filter((t) => t.monthKey === monthKey);
+  const pendingCount = acctTxs.filter((t) => t.approvalStatus === 'pending').length;
 
-  const previousPending = priorTxs.reduce((acc, t) => acc + t.signedAmount, 0);
-  const monthNet = monthTxs.reduce((acc, t) => acc + t.signedAmount, 0);
+  const previousPending = approvedPriorTxs.reduce((acc, t) => acc + t.signedAmount, 0);
+  const monthNet = approvedMonthTxs.reduce((acc, t) => acc + t.signedAmount, 0);
   const netBalance = previousPending + monthNet;
 
   const monthDiets = dietEntries.filter((d) => d.accountId === accountId && d.monthKey === monthKey);
   const totalDietCount = monthDiets.length;
-  const totalDietAmountFromMeals = monthTxs
+  const totalDietAmountFromMeals = approvedMonthTxs
     .filter((t) => t.category === 'diet_charge' || t.category === 'regular_diet_charge')
     .reduce((acc, t) => acc + t.amount, 0);
 
-  const totalGoodsSupplied = monthTxs
+  const totalGoodsSupplied = approvedMonthTxs
     .filter((t) => t.category === 'goods_supplied')
     .reduce((acc, t) => acc + t.amount, 0);
 
-  const totalPaymentsReceived = monthTxs
+  const totalPaymentsReceived = approvedMonthTxs
     .filter((t) => t.category === 'manual_received' || t.category === 'transfer_in')
     .reduce((acc, t) => acc + t.amount, 0);
 
-  const totalMoneyReceived = monthTxs
+  const totalMoneyReceived = approvedMonthTxs
     .filter((t) => t.category === 'manual_received' || t.category === 'transfer_in')
     .reduce((acc, t) => acc + t.amount, 0);
 
-  const totalMoneySpent = monthTxs
+  const totalMoneySpent = approvedMonthTxs
     .filter((t) => t.category === 'manual_spent' || t.category === 'transfer_out')
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  const totalMoneyConsumed = approvedMonthTxs
+    .filter((t) => t.category === 'manual_consumed')
     .reduce((acc, t) => acc + t.amount, 0);
 
   return {
@@ -67,6 +97,8 @@ export function computeAccountSummary(
     totalPaymentsReceived: round2(totalPaymentsReceived),
     totalMoneyReceived: round2(totalMoneyReceived),
     totalMoneySpent: round2(totalMoneySpent),
+    totalMoneyConsumed: round2(totalMoneyConsumed),
+    pendingCount,
     monthTransactions: monthTxs,
     allTransactionsUpToMonth: allUpToMonth,
   };

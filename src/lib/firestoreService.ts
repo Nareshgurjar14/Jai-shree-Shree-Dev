@@ -1162,19 +1162,23 @@ export async function applyRegularDietChargesForMonth(params: {
 export async function addManualTransaction(params: {
   branchId: string;
   account: MessAccount;
-  category: 'manual_received' | 'manual_spent' | 'goods_supplied';
+  category: 'manual_received' | 'manual_spent' | 'manual_consumed' | 'goods_supplied';
   amount: number;
   date: string;
   description: string;
   paymentMethod?: string;
+  refId?: string;
   entryByUid: string;
   entryByName: string;
   entryByRole: UserRole;
 }): Promise<LedgerTransaction> {
   const txId = makeId('tx');
   const cleanAmount = Math.round(Math.max(0.01, Math.min(FIELD_LIMITS.MAX_AMOUNT, params.amount)) * 100) / 100;
-  const signedAmount = params.category === 'manual_received' ? -cleanAmount : cleanAmount;
+  const isNegative = params.category === 'manual_received' || params.category === 'manual_consumed';
+  const signedAmount = isNegative ? -cleanAmount : cleanAmount;
   const monthKey = toMonthKey(params.date);
+  const isManagerEntry = params.entryByRole === 'manager';
+  const entryByName = sanitizeString(params.entryByName, FIELD_LIMITS.NAME);
 
   const payload = {
     txId,
@@ -1189,8 +1193,11 @@ export async function addManualTransaction(params: {
     monthKey,
     description: sanitizeString(params.description, FIELD_LIMITS.DESCRIPTION),
     paymentMethod: sanitizeString(params.paymentMethod || 'Cash', FIELD_LIMITS.PAYMENT_METHOD),
+    ...(params.refId ? { refId: params.refId } : {}),
+    approvalStatus: (isManagerEntry ? 'approved' : 'pending') as 'approved' | 'pending',
+    ...(isManagerEntry ? { reviewedByUid: params.entryByUid, reviewedByName: entryByName } : {}),
     entryByUid: params.entryByUid,
-    entryByName: sanitizeString(params.entryByName, FIELD_LIMITS.NAME),
+    entryByName,
     entryByRole: params.entryByRole,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -1201,6 +1208,171 @@ export async function addManualTransaction(params: {
     return { id: txId, ...payload };
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `branches/${params.branchId}/transactions/${txId}`);
+  }
+}
+
+/**
+ * Atomically submits Money Spent (`manual_spent`, +amount) and/or Consumed Amount (`manual_consumed`, -amount)
+ * from the Manual Entry form. Non-manager entries start as `pending` until approved by the Food Manager.
+ */
+export async function addManualEntryPair(params: {
+  branchId: string;
+  account: MessAccount;
+  spentAmount: number;
+  consumedAmount: number;
+  date: string;
+  description: string;
+  paymentMethod?: string;
+  entryByUid: string;
+  entryByName: string;
+  entryByRole: UserRole;
+}): Promise<{ created: LedgerTransaction[]; approvalStatus: 'approved' | 'pending' }> {
+  const spent = Math.round(Math.max(0, Math.min(FIELD_LIMITS.MAX_AMOUNT, params.spentAmount || 0)) * 100) / 100;
+  const consumed = Math.round(Math.max(0, Math.min(FIELD_LIMITS.MAX_AMOUNT, params.consumedAmount || 0)) * 100) / 100;
+  if (spent <= 0 && consumed <= 0) {
+    throw new Error('Please enter a Spent Amount or a Consumed Amount greater than ₹0.');
+  }
+
+  const monthKey = toMonthKey(params.date);
+  const isManagerEntry = params.entryByRole === 'manager';
+  const approvalStatus: 'approved' | 'pending' = isManagerEntry ? 'approved' : 'pending';
+  const entryByName = sanitizeString(params.entryByName, FIELD_LIMITS.NAME);
+  const paymentMethod = sanitizeString(params.paymentMethod || 'Cash', FIELD_LIMITS.PAYMENT_METHOD);
+  const refId = spent > 0 && consumed > 0 ? makeId('manpair') : undefined;
+  const baseDesc = params.description.trim();
+
+  const items: {
+    txId: string;
+    category: 'manual_spent' | 'manual_consumed';
+    amount: number;
+    signedAmount: number;
+    description: string;
+  }[] = [];
+
+  if (spent > 0) {
+    items.push({
+      txId: makeId('tx'),
+      category: 'manual_spent',
+      amount: spent,
+      signedAmount: spent,
+      description: sanitizeString(
+        baseDesc ? (consumed > 0 ? `${baseDesc} (Spent)` : baseDesc) : 'Manual Money Spent',
+        FIELD_LIMITS.DESCRIPTION,
+      ),
+    });
+  }
+
+  if (consumed > 0) {
+    items.push({
+      txId: makeId('tx'),
+      category: 'manual_consumed',
+      amount: consumed,
+      signedAmount: -consumed,
+      description: sanitizeString(
+        baseDesc ? (spent > 0 ? `${baseDesc} (Consumed)` : baseDesc) : 'Manual Consumed Amount',
+        FIELD_LIMITS.DESCRIPTION,
+      ),
+    });
+  }
+
+  try {
+    const batch = writeBatch(db);
+    const created: LedgerTransaction[] = [];
+
+    for (const item of items) {
+      const payload = {
+        txId: item.txId,
+        branchId: params.branchId,
+        accountId: params.account.id,
+        accountType: params.account.accountType,
+        accountName: params.account.name,
+        category: item.category,
+        amount: item.amount,
+        signedAmount: item.signedAmount,
+        date: params.date,
+        monthKey,
+        description: item.description,
+        paymentMethod,
+        ...(refId ? { refId } : {}),
+        approvalStatus,
+        ...(isManagerEntry ? { reviewedByUid: params.entryByUid, reviewedByName: entryByName } : {}),
+        entryByUid: params.entryByUid,
+        entryByName,
+        entryByRole: params.entryByRole,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      batch.set(doc(db, 'branches', params.branchId, 'transactions', item.txId), payload);
+      created.push({ id: item.txId, ...payload });
+    }
+
+    await batch.commit();
+    return { created, approvalStatus };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `branches/${params.branchId}/transactions`);
+  }
+}
+
+export async function approveManualTransaction(params: {
+  branchId: string;
+  transaction: LedgerTransaction;
+  managerUid: string;
+  managerName: string;
+}): Promise<void> {
+  const txRef = doc(db, 'branches', params.branchId, 'transactions', params.transaction.id);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(txRef);
+      if (!snap.exists()) throw new Error('Manual entry not found.');
+      const current = snap.data() as LedgerTransaction;
+      if (current.approvalStatus && current.approvalStatus !== 'pending') {
+        throw new Error(`This entry has already been ${current.approvalStatus}. Duplicate approval prevented.`);
+      }
+      tx.update(txRef, {
+        approvalStatus: 'approved',
+        reviewedByUid: params.managerUid,
+        reviewedByName: sanitizeString(params.managerName, FIELD_LIMITS.NAME),
+        rejectionReason: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('Duplicate approval prevented')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `branches/${params.branchId}/transactions/${params.transaction.id}`);
+  }
+}
+
+export async function rejectManualTransaction(params: {
+  branchId: string;
+  transaction: LedgerTransaction;
+  reason: string;
+  managerUid: string;
+  managerName: string;
+}): Promise<void> {
+  const txRef = doc(db, 'branches', params.branchId, 'transactions', params.transaction.id);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(txRef);
+      if (!snap.exists()) throw new Error('Manual entry not found.');
+      const current = snap.data() as LedgerTransaction;
+      if (current.approvalStatus && current.approvalStatus !== 'pending') {
+        throw new Error(`This entry has already been ${current.approvalStatus}.`);
+      }
+      tx.update(txRef, {
+        approvalStatus: 'rejected',
+        rejectionReason: sanitizeString(params.reason || 'Rejected by manager', FIELD_LIMITS.REJECTION_REASON),
+        reviewedByUid: params.managerUid,
+        reviewedByName: sanitizeString(params.managerName, FIELD_LIMITS.NAME),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('already been')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `branches/${params.branchId}/transactions/${params.transaction.id}`);
   }
 }
 
@@ -1218,6 +1390,7 @@ export async function updateLedgerTransaction(
   const cleanAmount = Math.round(Math.max(0, Math.min(FIELD_LIMITS.MAX_AMOUNT, updates.amount)) * 100) / 100;
   const isNegative =
     updates.category === 'manual_received' ||
+    updates.category === 'manual_consumed' ||
     updates.category === 'diet_charge' ||
     updates.category === 'regular_diet_charge' ||
     updates.category === 'transfer_in';

@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Camera,
+  CheckCircle2,
+  Clock,
   Coffee,
   Edit3,
   KeyRound,
@@ -15,6 +17,7 @@ import {
   Sun,
   Trash2,
   Upload,
+  XCircle,
 } from 'lucide-react';
 import { getEffectiveIrregularPrice } from '../lib/accounting';
 import { formatReadableError } from '../lib/firebase';
@@ -28,10 +31,13 @@ import {
 } from '../lib/format';
 import {
   addDietEntry,
+  addManualEntryPair,
   addManualTransaction,
+  approveManualTransaction,
   changeAccountUserId,
   deleteLedgerTransaction,
   deleteMemberAccount,
+  rejectManualTransaction,
   updateLedgerTransaction,
   updateMemberAccount,
   uploadAccountMedia,
@@ -117,11 +123,17 @@ export function AccountProfileView({
 
   // Manual entry controls ("Entry From / To" and "Money Received" removed per requirement)
   const [manualAmount, setManualAmount] = useState('');
+  const [consumedAmount, setConsumedAmount] = useState('');
   const [sellerGoods, setSellerGoods] = useState('');
   const [manualDesc, setManualDesc] = useState('');
   const [manualDate, setManualDate] = useState(getTodayISO());
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [manualBusy, setManualBusy] = useState(false);
+
+  // Manual entry approval controls (Manager)
+  const [approvingTxId, setApprovingTxId] = useState<string | null>(null);
+  const [rejectTxTarget, setRejectTxTarget] = useState<LedgerTransaction | null>(null);
+  const [rejectTxReason, setRejectTxReason] = useState('');
 
   // Change User ID modal (Manager only)
   const [changeIdOpen, setChangeIdOpen] = useState(false);
@@ -231,28 +243,39 @@ export function AccountProfileView({
 
   const handleConsumerOrManagerManual = async (e: FormEvent) => {
     e.preventDefault();
-    const amount = Number(manualAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      onToast('error', 'Please enter a valid amount greater than ₹0.');
+    const spent = manualAmount.trim() === '' ? 0 : Number(manualAmount);
+    const consumed = consumedAmount.trim() === '' ? 0 : Number(consumedAmount);
+    if (!Number.isFinite(spent) || spent < 0 || !Number.isFinite(consumed) || consumed < 0) {
+      onToast('error', 'Please enter valid non-negative amounts.');
+      return;
+    }
+    if (spent <= 0 && consumed <= 0) {
+      onToast('error', 'Please enter a Spent Amount or a Consumed Amount greater than ₹0.');
       return;
     }
     setManualBusy(true);
     try {
-      await addManualTransaction({
+      const res = await addManualEntryPair({
         branchId: branch.id,
         account,
-        category: 'manual_spent',
-        amount,
+        spentAmount: spent,
+        consumedAmount: consumed,
         date: manualDate,
-        description: manualDesc.trim() || 'Manual Money Spent',
+        description: manualDesc.trim(),
         paymentMethod,
         entryByUid: userMapping.uid,
         entryByName: userMapping.name,
         entryByRole: userMapping.role,
       });
       setManualAmount('');
+      setConsumedAmount('');
       setManualDesc('');
-      onToast('success', 'Entry saved and ledger balance recalculated.');
+      onToast(
+        res.approvalStatus === 'pending' ? 'info' : 'success',
+        res.approvalStatus === 'pending'
+          ? 'Manual entry submitted for Food Manager approval. It will be added to Net Balance once approved.'
+          : 'Manual entry saved and Net Balance recalculated.',
+      );
     } catch (err) {
       onToast('error', formatReadableError(err));
     } finally {
@@ -269,25 +292,69 @@ export function AccountProfileView({
     }
     setManualBusy(true);
     try {
-      await addManualTransaction({
+      const created = await addManualTransaction({
         branchId: branch.id,
         account,
         category: 'goods_supplied',
         amount: goods,
         date: manualDate,
         description: manualDesc.trim() || 'Goods supplied to mess',
-        paymentMethod: 'Supplier Bill',
+        paymentMethod: paymentMethod || 'Supplier Bill',
         entryByUid: userMapping.uid,
         entryByName: userMapping.name,
         entryByRole: userMapping.role,
       });
       setSellerGoods('');
       setManualDesc('');
-      onToast('success', 'Seller ledger updated automatically.');
+      onToast(
+        created.approvalStatus === 'pending' ? 'info' : 'success',
+        created.approvalStatus === 'pending'
+          ? 'Seller entry submitted for Food Manager approval. It will be added to Net Balance once approved.'
+          : 'Seller ledger updated automatically.',
+      );
     } catch (err) {
       onToast('error', formatReadableError(err));
     } finally {
       setManualBusy(false);
+    }
+  };
+
+  const handleApproveTx = async (tx: LedgerTransaction) => {
+    setApprovingTxId(tx.id);
+    try {
+      await approveManualTransaction({
+        branchId: branch.id,
+        transaction: tx,
+        managerUid: userMapping.uid,
+        managerName: userMapping.name,
+      });
+      onToast('success', `Approved ${formatINR(tx.amount)} (${getCategoryLabel(tx.category)}). Net Balance updated.`);
+    } catch (err) {
+      onToast('error', formatReadableError(err));
+    } finally {
+      setApprovingTxId(null);
+    }
+  };
+
+  const handleRejectTx = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rejectTxTarget) return;
+    setApprovingTxId(rejectTxTarget.id);
+    try {
+      await rejectManualTransaction({
+        branchId: branch.id,
+        transaction: rejectTxTarget,
+        reason: rejectTxReason.trim() || 'Rejected by manager',
+        managerUid: userMapping.uid,
+        managerName: userMapping.name,
+      });
+      setRejectTxTarget(null);
+      setRejectTxReason('');
+      onToast('info', 'Manual entry rejected. Net Balance was not changed.');
+    } catch (err) {
+      onToast('error', formatReadableError(err));
+    } finally {
+      setApprovingTxId(null);
     }
   };
 
@@ -601,6 +668,12 @@ export function AccountProfileView({
               {signed.amount}{' '}
               <span className="text-xs font-semibold">{signed.label}</span>
             </p>
+            {summary.pendingCount > 0 && (
+              <p className="text-xs text-pending font-medium flex items-center gap-1 mt-1">
+                <Clock className="w-3.5 h-3.5" />
+                {summary.pendingCount} manual entr{summary.pendingCount === 1 ? 'y' : 'ies'} awaiting approval
+              </p>
+            )}
           </div>
           <div>
             <p className="text-xs font-medium text-[var(--text-muted)]">
@@ -616,7 +689,11 @@ export function AccountProfileView({
         </div>
 
         {/* Role-Specific Monthly Totals */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-[var(--glass-hairline)] text-xs">
+        <div
+          className={`grid grid-cols-2 ${
+            account.accountType === 'consumer' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+          } gap-3 mt-4 pt-4 border-t border-[var(--glass-hairline)] text-xs`}
+        >
           {account.accountType === 'consumer' && (
             <>
               <div>
@@ -630,6 +707,10 @@ export function AccountProfileView({
               <div>
                 <p className="text-[var(--text-muted)]">Money Paid / Spent</p>
                 <p className="font-display font-bold text-base font-mono-num">{formatINR(summary.totalMoneySpent)}</p>
+              </div>
+              <div>
+                <p className="text-[var(--text-muted)]">Consumed Amount</p>
+                <p className="font-display font-bold text-base font-mono-num">{formatINR(summary.totalMoneyConsumed)}</p>
               </div>
             </>
           )}
@@ -736,13 +817,21 @@ export function AccountProfileView({
       {/* Manual Entry Forms (Manager all, Consumer own + Seller, Seller own) */}
       {canAddManualEntry && (
         <div className="glass-panel rounded-3xl p-5 space-y-4">
-          <h3 className="font-display text-lg font-bold">
-            {account.accountType === 'seller'
-              ? 'Seller Manual Entry'
-              : account.accountType === 'manager'
-                ? 'Manager Manual Entry'
-                : 'Manual Consumer Account Entry'}
-          </h3>
+          <div className="space-y-1">
+            <h3 className="font-display text-lg font-bold">
+              {account.accountType === 'seller'
+                ? 'Seller Manual Entry'
+                : account.accountType === 'manager'
+                  ? 'Manager Manual Entry'
+                  : 'Manual Consumer Account Entry'}
+            </h3>
+            {!isManager && (
+              <p className="text-xs text-pending flex items-center gap-1.5 font-medium">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                Manual entries are counted in Net Balance after Food Manager approval.
+              </p>
+            )}
+          </div>
 
           {account.accountType === 'seller' ? (
             <form onSubmit={handleSellerManual} className="space-y-3.5">
@@ -802,24 +891,37 @@ export function AccountProfileView({
                 className="btn-azure px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 cursor-pointer"
               >
                 {manualBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Seller Entry
+                {isManager ? 'Save Seller Entry' : 'Submit for Approval'}
               </button>
             </form>
           ) : (
             <form onSubmit={handleConsumerOrManagerManual} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Money Spent Amount (₹)</label>
                   <input
                     type="number"
-                    min="0.01"
+                    min="0"
                     step="0.01"
-                    required
                     value={manualAmount}
                     onChange={(e) => setManualAmount(e.target.value)}
                     placeholder="e.g. 200"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono-num"
                   />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1">Adds to Payable</p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Consumed Amount (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={consumedAmount}
+                    onChange={(e) => setConsumedAmount(e.target.value)}
+                    placeholder="e.g. 120"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono-num"
+                  />
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1">Adds to Receivable</p>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Date</label>
@@ -863,7 +965,7 @@ export function AccountProfileView({
                 className="btn-azure px-6 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 cursor-pointer"
               >
                 {manualBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Entry
+                {isManager ? 'Save Entry' : 'Submit for Approval'}
               </button>
             </form>
           )}
@@ -897,6 +999,9 @@ export function AccountProfileView({
             {filteredTxs.map((tx) => {
               const isToPay = tx.signedAmount >= 0;
               const isTransfer = tx.category === 'transfer_in' || tx.category === 'transfer_out';
+              const isPending = tx.approvalStatus === 'pending';
+              const isRejected = tx.approvalStatus === 'rejected';
+              const isActing = approvingTxId === tx.id;
               const slipUrl = isTransfer && tx.refId ? mediaMap.get(`slip_${tx.refId}`) : undefined;
               return (
                 <div
@@ -904,7 +1009,21 @@ export function AccountProfileView({
                   className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{tx.description}</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-semibold truncate">{tx.description}</p>
+                      {isPending && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-pending">
+                          <Clock className="w-3 h-3" />
+                          Pending Approval
+                        </span>
+                      )}
+                      {isRejected && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-pay">
+                          <XCircle className="w-3 h-3" />
+                          Rejected
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5 flex-wrap mt-0.5">
                       <span className="font-mono-num">{formatIndianDate(tx.date)}</span>
                       <span aria-hidden="true">·</span>
@@ -920,9 +1039,12 @@ export function AccountProfileView({
                       <span aria-hidden="true">·</span>
                       <span>By {tx.entryByName}</span>
                     </p>
+                    {isRejected && tx.rejectionReason && (
+                      <p className="text-[11px] text-pay mt-0.5">Reason: {tx.rejectionReason}</p>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0 justify-between sm:justify-end">
+                  <div className="flex items-center gap-2.5 shrink-0 justify-between sm:justify-end flex-wrap">
                     {slipUrl && (
                       <button
                         type="button"
@@ -942,15 +1064,54 @@ export function AccountProfileView({
                     <div className="text-left sm:text-right">
                       <p
                         className={`font-display text-sm font-extrabold font-mono-num ${
-                          isToPay ? 'text-pay' : 'text-receive'
+                          isPending || isRejected
+                            ? 'text-[var(--text-muted)]'
+                            : isToPay
+                              ? 'text-pay'
+                              : 'text-receive'
                         }`}
                       >
                         {formatINR(tx.amount)}
                       </p>
                       <p className="text-[10px] text-[var(--text-muted)]">
-                        {isToPay ? 'Payable' : 'Receivable'}
+                        {isPending
+                          ? 'Not counted yet'
+                          : isRejected
+                            ? 'Rejected'
+                            : isToPay
+                              ? 'Payable'
+                              : 'Receivable'}
                       </p>
                     </div>
+                    {isManager && isPending && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() => handleApproveTx(tx)}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          {isActing ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3 h-3" />
+                          )}
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() => {
+                            setRejectTxTarget(tx);
+                            setRejectTxReason('');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold glass-input text-pay hover:bg-rose-500/10 flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <XCircle className="w-3 h-3" />
+                          Reject
+                        </button>
+                      </div>
+                    )}
                     {isManager && !isTransfer && (
                       <div className="flex items-center gap-1">
                         <button
@@ -1246,6 +1407,40 @@ export function AccountProfileView({
         onConfirm={handleDeleteTx}
         onCancel={() => setDeletingTx(null)}
       />
+
+      <Modal
+        open={Boolean(rejectTxTarget)}
+        title="Reject Manual Entry"
+        subtitle={
+          rejectTxTarget
+            ? `${getCategoryLabel(rejectTxTarget.category)} · ${formatINR(rejectTxTarget.amount)}`
+            : ''
+        }
+        onClose={() => setRejectTxTarget(null)}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleRejectTx} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Rejection Reason</label>
+            <textarea
+              rows={3}
+              required
+              value={rejectTxReason}
+              onChange={(e) => setRejectTxReason(e.target.value)}
+              placeholder="Explain why this manual entry was rejected"
+              className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={approvingTxId !== null}
+            className="w-full py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {approvingTxId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
+            Confirm Rejection
+          </button>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={deleteAccOpen}

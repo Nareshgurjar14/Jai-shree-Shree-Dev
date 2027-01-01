@@ -37,6 +37,7 @@ interface DashboardViewProps {
   summaries: Map<string, AccountLedgerSummary>;
   regularCalc: RegularDietCalculation;
   transfers: TransferRequest[];
+  pendingManualCount?: number;
   onNavigate: (section: AppSection, accountCategory?: 'consumer' | 'seller' | 'manager') => void;
 }
 
@@ -49,6 +50,7 @@ export function DashboardView({
   summaries,
   regularCalc,
   transfers,
+  pendingManualCount = 0,
   onNavigate,
 }: DashboardViewProps) {
   const [curYear, curMonth] = monthKey.split('-');
@@ -81,38 +83,38 @@ export function DashboardView({
 
   const netBalance = totalToPay - totalToReceive;
   const netFmt = formatSignedINR(netBalance);
-  const pendingApprovals = transfers.filter((t) => t.status === 'pending').length;
+  const pendingApprovals = transfers.filter((t) => t.status === 'pending').length + pendingManualCount;
 
   return (
-    <div className="space-y-5">
-      {/* Header Banner matching attached Dashboard reference */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-2.5 sm:space-y-5">
+      {/* Header Banner */}
+      <div className="flex items-center justify-between gap-2 sm:gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300 mb-0.5">
-            <span>Welcome Sir</span>
+          <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold text-sky-700 dark:text-sky-300 leading-tight truncate">
+            <span className="hidden sm:inline">Welcome Sir</span>
+            <span className="hidden sm:inline" aria-hidden="true">·</span>
+            <span className="truncate">{userMapping.name}</span>
             <span aria-hidden="true">·</span>
-            <span>{userMapping.name}</span>
-            <span aria-hidden="true">·</span>
-            <span className="capitalize">Food {userMapping.role}</span>
+            <span className="capitalize shrink-0">Food {userMapping.role}</span>
           </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight truncate">
+          <h2 className="font-display text-lg sm:text-3xl font-extrabold tracking-tight truncate leading-snug">
             {branch.branchName}
           </h2>
         </div>
 
         {/* Month & Year Selector */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <div className="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+        <div className="flex items-center shrink-0">
+          <div className="glass-panel rounded-xl sm:rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 flex items-center gap-1 sm:gap-2">
+            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-600 dark:text-sky-400 shrink-0 hidden sm:block" />
             <select
               aria-label="Select month"
               value={curMonth}
               onChange={(e) => onMonthChange(`${curYear}-${e.target.value}`)}
-              className="bg-transparent text-sm font-semibold text-[var(--text-primary)] outline-none cursor-pointer pr-1"
+              className="bg-transparent text-xs sm:text-sm font-semibold text-[var(--text-primary)] outline-none cursor-pointer"
             >
               {monthOptions.map((m) => (
                 <option key={m.value} value={m.value} className="text-slate-900">
-                  {m.label}
+                  {m.label.slice(0, 3)}
                 </option>
               ))}
             </select>
@@ -120,7 +122,7 @@ export function DashboardView({
               aria-label="Select year"
               value={curYear}
               onChange={(e) => onMonthChange(`${e.target.value}-${curMonth}`)}
-              className="bg-transparent text-sm font-semibold text-[var(--text-primary)] outline-none cursor-pointer font-mono-num"
+              className="bg-transparent text-xs sm:text-sm font-semibold text-[var(--text-primary)] outline-none cursor-pointer font-mono-num"
             >
               {yearOptions.map((y) => (
                 <option key={y} value={String(y)} className="text-slate-900">
@@ -132,13 +134,15 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Primary Balance Summary Row (single Net Balance card) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="glass-panel-strong rounded-3xl p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-[var(--text-secondary)]">Net Balance</p>
+      {/* Primary Balance Summary Row (2-col on mobile so both fit side-by-side) */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+        <div className="glass-panel-strong rounded-2xl sm:rounded-3xl p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0">
+            <p className="text-[11px] sm:text-xs font-semibold text-[var(--text-secondary)] truncate">
+              Net Balance
+            </p>
             <p
-              className={`font-display text-3xl font-extrabold font-mono-num ${
+              className={`font-display text-lg sm:text-3xl font-extrabold font-mono-num leading-tight truncate ${
                 netFmt.direction === 'pay'
                   ? 'text-pay'
                   : netFmt.direction === 'receive'
@@ -148,12 +152,13 @@ export function DashboardView({
             >
               {netFmt.amount}
             </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              {netFmt.label} · {formatMonthLabel(monthKey)}
+            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] truncate">
+              {netFmt.label}
+              <span className="hidden sm:inline"> · {formatMonthLabel(monthKey)}</span>
             </p>
           </div>
           <div
-            className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${
+            className={`w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl border flex items-center justify-center shrink-0 ${
               netFmt.direction === 'pay'
                 ? 'bg-rose-500/12 border-rose-500/20 text-pay'
                 : netFmt.direction === 'receive'
@@ -161,183 +166,209 @@ export function DashboardView({
                   : 'bg-sky-500/12 border-sky-500/20 text-sky-600 dark:text-sky-300'
             }`}
           >
-            <Wallet className="w-6 h-6" />
+            <Wallet className="w-4 h-4 sm:w-6 sm:h-6" />
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => onNavigate('transfers')}
-          className="glass-panel-strong glass-interactive rounded-3xl p-5 flex items-center justify-between gap-4 text-left cursor-pointer"
+          className="glass-panel-strong glass-interactive rounded-2xl sm:rounded-3xl p-3 sm:p-5 flex items-center justify-between gap-2 sm:gap-4 text-left cursor-pointer min-w-0"
         >
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-[var(--text-secondary)]">Pending Approvals</p>
-            <p className="font-display text-3xl font-extrabold text-pending font-mono-num">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0">
+            <p className="text-[11px] sm:text-xs font-semibold text-[var(--text-secondary)] truncate">
+              Approvals
+              <span className="hidden sm:inline"> Pending</span>
+            </p>
+            <p className="font-display text-lg sm:text-3xl font-extrabold text-pending font-mono-num leading-tight">
               {pendingApprovals}
             </p>
-            <p className="text-xs text-[var(--text-muted)]">
-              {pendingApprovals === 0 ? 'All transfers reviewed' : 'Tap to approve or reject'}
+            <p className="text-[10px] sm:text-xs text-[var(--text-muted)] truncate">
+              {pendingApprovals === 0 ? 'All reviewed' : 'Tap to review'}
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/12 border border-amber-500/20 flex items-center justify-center shrink-0">
-            <ClipboardCheck className="w-6 h-6 text-pending" />
+          <div className="w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-500/12 border border-amber-500/20 flex items-center justify-center shrink-0">
+            <ClipboardCheck className="w-4 h-4 sm:w-6 sm:h-6 text-pending" />
           </div>
         </button>
       </div>
 
       {/* Diet Pricing & Active Diet Accounts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-base font-bold">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-5">
+        <section className="space-y-1.5 sm:space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-display text-xs sm:text-base font-bold">
               Diet Pricing ({formatMonthLabel(monthKey).split(' ')[0]})
             </h3>
             <button
               type="button"
               onClick={() => onNavigate('diet')}
-              className="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer flex items-center gap-0.5"
+              className="text-[11px] sm:text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline cursor-pointer flex items-center gap-0.5"
             >
-              Manage Pricing
-              <ChevronRight className="w-3.5 h-3.5" />
+              Manage
+              <span className="hidden sm:inline"> Pricing</span>
+              <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
             <button
               type="button"
               onClick={() => onNavigate('diet')}
-              className="glass-panel glass-interactive rounded-3xl p-4 sm:p-5 text-left space-y-2.5 cursor-pointer"
+              className="glass-panel glass-interactive rounded-2xl sm:rounded-3xl p-3 sm:p-5 text-left space-y-1.5 sm:space-y-2.5 cursor-pointer min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center">
-                <Calendar className="w-5 h-5 text-sky-600 dark:text-sky-300" />
+              <div className="flex items-center gap-2 sm:block">
+                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center shrink-0">
+                  <Calendar className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-sky-600 dark:text-sky-300" />
+                </div>
+                <p className="text-[11px] sm:text-xs font-medium text-[var(--text-secondary)] truncate sm:mt-2.5">
+                  Regular<span className="hidden sm:inline"> Diet Price</span>
+                </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">Regular Diet Price</p>
-                <p className="font-display text-2xl font-extrabold font-mono-num mt-0.5">
+                <p className="font-display text-lg sm:text-2xl font-extrabold font-mono-num leading-tight truncate">
                   {formatINR(regularCalc.perRegularConsumerCost)}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Auto / month</p>
+                <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)]">Auto / month</p>
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('diet')}
-              className="glass-panel glass-interactive rounded-3xl p-4 sm:p-5 text-left space-y-2.5 cursor-pointer"
+              className="glass-panel glass-interactive rounded-2xl sm:rounded-3xl p-3 sm:p-5 text-left space-y-1.5 sm:space-y-2.5 cursor-pointer min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center">
-                <UtensilsCrossed className="w-5 h-5 text-sky-600 dark:text-sky-300" />
+              <div className="flex items-center gap-2 sm:block">
+                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center shrink-0">
+                  <UtensilsCrossed className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-sky-600 dark:text-sky-300" />
+                </div>
+                <p className="text-[11px] sm:text-xs font-medium text-[var(--text-secondary)] truncate sm:mt-2.5">
+                  Irregular<span className="hidden sm:inline"> Diet Price</span>
+                </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">Irregular Diet Price</p>
-                <p className="font-display text-2xl font-extrabold font-mono-num mt-0.5">
+                <p className="font-display text-lg sm:text-2xl font-extrabold font-mono-num leading-tight truncate">
                   {formatINR(branch.currentIrregularPrice)}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Configurable / diet</p>
+                <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)]">Per meal</p>
               </div>
             </button>
           </div>
         </section>
 
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-base font-bold">Active Diet Accounts</h3>
-            <span className="text-xs text-[var(--text-muted)] font-mono-num">
-              {totalConsumers} Consumers · {totalSellers} Sellers
+        <section className="space-y-1.5 sm:space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-display text-xs sm:text-base font-bold">Active Diet Accounts</h3>
+            <span className="text-[10px] sm:text-xs text-[var(--text-muted)] font-mono-num">
+              {totalConsumers}C · {totalSellers}S
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
             <button
               type="button"
               onClick={() => onNavigate('accounts', 'consumer')}
-              className="glass-panel glass-interactive rounded-3xl p-4 sm:p-5 text-left space-y-2.5 cursor-pointer"
+              className="glass-panel glass-interactive rounded-2xl sm:rounded-3xl p-3 sm:p-5 text-left space-y-1.5 sm:space-y-2.5 cursor-pointer min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center">
-                <Users className="w-5 h-5 text-sky-600 dark:text-sky-300" />
+              <div className="flex items-center gap-2 sm:block">
+                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center shrink-0">
+                  <Users className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-sky-600 dark:text-sky-300" />
+                </div>
+                <p className="text-[11px] sm:text-xs font-medium text-[var(--text-secondary)] truncate sm:mt-2.5">
+                  <span className="hidden sm:inline">Active </span>Regular
+                </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">Active Regular</p>
-                <p className="font-display text-2xl font-extrabold font-mono-num mt-0.5">
+                <p className="font-display text-lg sm:text-2xl font-extrabold font-mono-num leading-tight">
                   {activeRegularConsumers}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Monthly subscribers</p>
+                <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] truncate">Monthly plan</p>
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('accounts', 'consumer')}
-              className="glass-panel glass-interactive rounded-3xl p-4 sm:p-5 text-left space-y-2.5 cursor-pointer"
+              className="glass-panel glass-interactive rounded-2xl sm:rounded-3xl p-3 sm:p-5 text-left space-y-1.5 sm:space-y-2.5 cursor-pointer min-w-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center">
-                <UserCheck className="w-5 h-5 text-sky-600 dark:text-sky-300" />
+              <div className="flex items-center gap-2 sm:block">
+                <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-sky-500/14 border border-sky-500/20 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-sky-600 dark:text-sky-300" />
+                </div>
+                <p className="text-[11px] sm:text-xs font-medium text-[var(--text-secondary)] truncate sm:mt-2.5">
+                  <span className="hidden sm:inline">Active </span>Irregular
+                </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-[var(--text-secondary)]">Active Irregular</p>
-                <p className="font-display text-2xl font-extrabold font-mono-num mt-0.5">
+                <p className="font-display text-lg sm:text-2xl font-extrabold font-mono-num leading-tight">
                   {activeIrregularConsumers}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Per-meal basis</p>
+                <p className="text-[10px] sm:text-[11px] text-[var(--text-muted)] truncate">Per-meal basis</p>
               </div>
             </button>
           </div>
         </section>
       </div>
 
-      {/* Accounts Quick Access (matching mockup bottom row) */}
-      <section className="space-y-3">
-        <h3 className="font-display text-base font-bold">Accounts</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      {/* Accounts Quick Access (3-across compact tiles on mobile, full cards on desktop) */}
+      <section className="space-y-1.5 sm:space-y-3">
+        <h3 className="font-display text-xs sm:text-base font-bold px-0.5">Accounts</h3>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
           <button
             type="button"
             onClick={() => onNavigate('accounts', 'consumer')}
-            className="glass-panel glass-interactive rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
+            className="glass-panel glass-interactive rounded-2xl p-2.5 sm:p-4 flex flex-col sm:flex-row items-center sm:justify-between gap-1.5 sm:gap-3 cursor-pointer min-w-0"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/14 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" />
+            <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/14 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="text-left min-w-0">
-                <p className="font-display font-bold text-sm truncate">Food Consumer</p>
-                <p className="text-xs text-[var(--text-muted)] font-mono-num">
-                  {totalConsumers} Accounts
+              <div className="text-center sm:text-left min-w-0">
+                <p className="font-display font-bold text-[11px] sm:text-sm truncate leading-tight">
+                  <span className="hidden sm:inline">Food </span>Consumer
+                </p>
+                <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-mono-num truncate">
+                  {totalConsumers} <span className="hidden sm:inline">Accounts</span>
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 hidden sm:block" />
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate('accounts', 'seller')}
-            className="glass-panel glass-interactive rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
+            className="glass-panel glass-interactive rounded-2xl p-2.5 sm:p-4 flex flex-col sm:flex-row items-center sm:justify-between gap-1.5 sm:gap-3 cursor-pointer min-w-0"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/14 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
-                <Store className="w-5 h-5" />
+            <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-500/14 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+                <Store className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="text-left min-w-0">
-                <p className="font-display font-bold text-sm truncate">Food Seller</p>
-                <p className="text-xs text-[var(--text-muted)] font-mono-num">
-                  {totalSellers} Accounts
+              <div className="text-center sm:text-left min-w-0">
+                <p className="font-display font-bold text-[11px] sm:text-sm truncate leading-tight">
+                  <span className="hidden sm:inline">Food </span>Seller
+                </p>
+                <p className="text-[10px] sm:text-xs text-[var(--text-muted)] font-mono-num truncate">
+                  {totalSellers} <span className="hidden sm:inline">Accounts</span>
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 hidden sm:block" />
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate('accounts', 'manager')}
-            className="glass-panel glass-interactive rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
+            className="glass-panel glass-interactive rounded-2xl p-2.5 sm:p-4 flex flex-col sm:flex-row items-center sm:justify-between gap-1.5 sm:gap-3 cursor-pointer min-w-0"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <MessLogo className="w-10 h-10" rounded="rounded-xl" />
-              <div className="text-left min-w-0">
-                <p className="font-display font-bold text-sm truncate">Food Manager</p>
-                <p className="text-xs text-[var(--text-muted)] truncate">Branch Account</p>
+            <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-3 min-w-0">
+              <MessLogo className="w-9 h-9 sm:w-10 sm:h-10" rounded="rounded-xl" />
+              <div className="text-center sm:text-left min-w-0">
+                <p className="font-display font-bold text-[11px] sm:text-sm truncate leading-tight">
+                  <span className="hidden sm:inline">Food </span>Manager
+                </p>
+                <p className="text-[10px] sm:text-xs text-[var(--text-muted)] truncate">Branch</p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 hidden sm:block" />
           </button>
         </div>
       </section>

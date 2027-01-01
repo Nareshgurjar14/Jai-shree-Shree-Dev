@@ -9,15 +9,19 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { isManualApprovalCategory } from '../lib/accounting';
 import { formatReadableError } from '../lib/firebase';
-import { formatIndianDate, formatINR, getTodayISO } from '../lib/format';
+import { formatIndianDate, formatINR, getCategoryLabel, getTodayISO } from '../lib/format';
 import {
+  approveManualTransaction,
   approveTransferRequest,
   createTransferRequest,
+  rejectManualTransaction,
   rejectTransferRequest,
 } from '../lib/firestoreService';
 import type {
   Branch,
+  LedgerTransaction,
   MessAccount,
   TransferRequest,
   UserMapping,
@@ -28,6 +32,7 @@ interface TransfersViewProps {
   branch: Branch;
   accounts: MessAccount[];
   transfers: TransferRequest[];
+  transactions: LedgerTransaction[];
   mediaMap: Map<string, string>;
   userMapping: UserMapping;
   prefillSender?: MessAccount | null;
@@ -39,6 +44,7 @@ export function TransfersView({
   branch,
   accounts,
   transfers,
+  transactions,
   mediaMap,
   userMapping,
   prefillSender,
@@ -67,9 +73,11 @@ export function TransfersView({
   const [slipPreviewUrl, setSlipPreviewUrl] = useState<string | null>(null);
   const [viewingSlip, setViewingSlip] = useState<{ title: string; url: string } | null>(null);
 
+  const [activeTab, setActiveTab] = useState<'transfers' | 'manual'>('transfers');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [actingId, setActingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<TransferRequest | null>(null);
+  const [rejectManualTarget, setRejectManualTarget] = useState<LedgerTransaction | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
   useEffect(() => {
@@ -104,6 +112,28 @@ export function TransfersView({
   );
 
   const pendingCount = transfers.filter((t) => t.status === 'pending').length;
+
+  const manualEntries = useMemo(
+    () =>
+      transactions
+        .filter((tx) => isManualApprovalCategory(tx.category) && Boolean(tx.approvalStatus))
+        .sort((a, b) => (a.date === b.date ? b.txId.localeCompare(a.txId) : b.date.localeCompare(a.date))),
+    [transactions],
+  );
+
+  const pendingManualCount = useMemo(
+    () => manualEntries.filter((tx) => tx.approvalStatus === 'pending').length,
+    [manualEntries],
+  );
+
+  const filteredManualEntries = useMemo(
+    () =>
+      manualEntries.filter((tx) => {
+        const st = tx.approvalStatus || 'approved';
+        return statusFilter === 'all' || st === statusFilter;
+      }),
+    [manualEntries, statusFilter],
+  );
 
   const handleSlipSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -212,16 +242,93 @@ export function TransfersView({
     }
   };
 
+  const handleApproveManual = async (tx: LedgerTransaction) => {
+    setActingId(tx.id);
+    try {
+      await approveManualTransaction({
+        branchId: branch.id,
+        transaction: tx,
+        managerUid: userMapping.uid,
+        managerName: userMapping.name,
+      });
+      onToast(
+        'success',
+        `Approved ${formatINR(tx.amount)} (${getCategoryLabel(tx.category)}) for ${tx.accountName}. Net Balance updated.`,
+      );
+    } catch (err) {
+      onToast('error', formatReadableError(err));
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const handleRejectManual = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rejectManualTarget) return;
+    setActingId(rejectManualTarget.id);
+    try {
+      await rejectManualTransaction({
+        branchId: branch.id,
+        transaction: rejectManualTarget,
+        reason: rejectReason.trim() || 'Rejected by manager',
+        managerUid: userMapping.uid,
+        managerName: userMapping.name,
+      });
+      setRejectManualTarget(null);
+      setRejectReason('');
+      onToast('info', 'Manual entry rejected. No account balances were changed.');
+    } catch (err) {
+      onToast('error', formatReadableError(err));
+    } finally {
+      setActingId(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="font-display text-2xl font-extrabold tracking-tight">
-          Payment Transfers &amp; Approvals
-        </h2>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Submit account-to-account transfers with payment slip photo. Confirmed balances change only after Manager approval.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display text-2xl font-extrabold tracking-tight">
+            Approvals &amp; Payment Transfers
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Transfers and manual entries are counted in Net Balance only after Food Manager approval.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 rounded-xl glass-panel-subtle self-start">
+          <button
+            type="button"
+            onClick={() => setActiveTab('transfers')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              activeTab === 'transfers'
+                ? 'bg-white dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-sm'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <span>Transfers</span>
+            {pendingCount > 0 && (
+              <span className="font-mono-num text-pending font-bold">{pendingCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('manual')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+              activeTab === 'manual'
+                ? 'bg-white dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-sm'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <span>Manual Entries</span>
+            {pendingManualCount > 0 && (
+              <span className="font-mono-num text-pending font-bold">{pendingManualCount}</span>
+            )}
+          </button>
+        </div>
       </div>
+
+      {activeTab === 'transfers' ? (
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Transfer Form */}
@@ -519,8 +626,145 @@ export function TransfersView({
           )}
         </div>
       </div>
+      ) : (
+        <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-bold">Manual Entry Approval Queue</h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                {pendingManualCount} pending approval{pendingManualCount === 1 ? '' : 's'}
+              </p>
+            </div>
 
-      {/* Reject Reason Modal */}
+            <div className="flex items-center gap-1 p-1 rounded-xl glass-panel-subtle overflow-x-auto">
+              {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer whitespace-nowrap ${
+                    statusFilter === st
+                      ? 'bg-white dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-sm'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredManualEntries.length === 0 ? (
+            <p className="text-sm text-[var(--text-muted)] py-8 text-center">
+              No manual entries match this filter.
+            </p>
+          ) : (
+            <div className="divide-y divide-[var(--glass-hairline)]">
+              {filteredManualEntries.map((tx) => {
+                const st = tx.approvalStatus || 'approved';
+                const isBusy = actingId === tx.id;
+                const isToPay = tx.signedAmount >= 0;
+                return (
+                  <div key={tx.id} className="py-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-sm truncate">
+                          {tx.accountName}{' '}
+                          <span className="text-[var(--text-muted)] font-normal">
+                            · {getCategoryLabel(tx.category)}
+                          </span>
+                        </p>
+                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">{tx.description}</p>
+                        <p className="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5 flex-wrap mt-1">
+                          <span className="font-mono-num">{formatIndianDate(tx.date)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>By {tx.entryByName} ({tx.entryByRole})</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-num">{tx.txId}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 font-semibold capitalize">
+                            {st === 'pending' && <Clock className="w-3 h-3 text-pending" />}
+                            {st === 'approved' && <CheckCircle2 className="w-3 h-3 text-receive" />}
+                            {st === 'rejected' && <XCircle className="w-3 h-3 text-pay" />}
+                            <span
+                              className={
+                                st === 'pending'
+                                  ? 'text-pending'
+                                  : st === 'approved'
+                                    ? 'text-receive'
+                                    : 'text-pay'
+                              }
+                            >
+                              {st}
+                            </span>
+                          </span>
+                        </p>
+                        {st === 'rejected' && tx.rejectionReason && (
+                          <p className="text-xs text-pay mt-1">Reason: {tx.rejectionReason}</p>
+                        )}
+                        {tx.reviewedByName && st !== 'pending' && (
+                          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                            Reviewed by {tx.reviewedByName}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <p
+                          className={`font-display text-lg font-extrabold font-mono-num ${
+                            st === 'pending' || st === 'rejected'
+                              ? 'text-[var(--text-muted)]'
+                              : isToPay
+                                ? 'text-pay'
+                                : 'text-receive'
+                          }`}
+                        >
+                          {formatINR(tx.amount)}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {isToPay ? 'Payable' : 'Receivable'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isManager && st === 'pending' && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleApproveManual(tx)}
+                          className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRejectManualTarget(tx);
+                            setRejectReason('');
+                          }}
+                          className="px-4 py-2 rounded-xl text-xs font-semibold glass-input text-pay hover:bg-rose-500/10 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Reject Reason Modal (Transfer) */}
       <Modal
         open={Boolean(rejectTarget)}
         title="Reject Payment Transfer"
@@ -537,6 +781,41 @@ export function TransfersView({
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Explain why this transfer was rejected (e.g. UPI receipt not matched)"
+              className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={actingId !== null}
+            className="w-full py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {actingId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
+            Confirm Rejection
+          </button>
+        </form>
+      </Modal>
+
+      {/* Reject Reason Modal (Manual Entry) */}
+      <Modal
+        open={Boolean(rejectManualTarget)}
+        title="Reject Manual Entry"
+        subtitle={
+          rejectManualTarget
+            ? `${rejectManualTarget.accountName} · ${getCategoryLabel(rejectManualTarget.category)} (${formatINR(rejectManualTarget.amount)})`
+            : ''
+        }
+        onClose={() => setRejectManualTarget(null)}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleRejectManual} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Rejection Reason</label>
+            <textarea
+              rows={3}
+              required
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Explain why this manual entry was rejected"
               className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-none"
             />
           </div>

@@ -618,7 +618,8 @@ function MessManagerShell() {
 
   const isManager = userMapping.role === 'manager';
   const isConsumer = userMapping.role === 'consumer';
-  const pendingCount = transfers.filter((t) => t.status === 'pending').length;
+  const pendingManualCount = transactions.filter((t) => t.approvalStatus === 'pending').length;
+  const pendingCount = transfers.filter((t) => t.status === 'pending').length + pendingManualCount;
 
   const navItems: { id: AppSection; label: string; icon: typeof LayoutDashboard; badge?: number }[] =
     isManager
@@ -754,10 +755,10 @@ function MessManagerShell() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
         {/* Compact Mobile Top Header */}
-        <header className="lg:hidden sticky top-0 z-30 glass-panel border-x-0 border-t-0 px-4 h-14 flex items-center justify-between gap-3">
+        <header className="lg:hidden sticky top-0 z-30 glass-panel border-x-0 border-t-0 px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <MessLogo className="w-8 h-8" rounded="rounded-xl" />
-            <span className="font-display font-extrabold text-base tracking-tight truncate">
+            <MessLogo className="w-7 h-7 sm:w-8 sm:h-8" rounded="rounded-lg sm:rounded-xl" />
+            <span className="font-display font-extrabold text-sm sm:text-base tracking-tight truncate">
               Mess Manager
             </span>
           </div>
@@ -791,7 +792,7 @@ function MessManagerShell() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-5 pb-18 sm:pb-20 lg:pb-8">
           {section === 'dashboard' && isManager && (
             <DashboardView
               branch={activeBranch}
@@ -802,6 +803,7 @@ function MessManagerShell() {
               summaries={summaries}
               regularCalc={regularCalc}
               transfers={transfers}
+              pendingManualCount={pendingManualCount}
               onNavigate={handleNavigate}
             />
           )}
@@ -885,6 +887,7 @@ function MessManagerShell() {
               branch={activeBranch}
               accounts={accounts}
               transfers={transfers}
+              transactions={transactions}
               mediaMap={mediaMap}
               userMapping={userMapping}
               prefillSender={transferPrefillSender}
@@ -925,7 +928,7 @@ function MessManagerShell() {
           aria-label="Mobile navigation"
         >
           <div
-            className="grid items-center h-16"
+            className="grid items-center h-14 sm:h-16"
             style={{ gridTemplateColumns: `repeat(${mobileNavItems.length}, minmax(0, 1fr))` }}
           >
             {mobileNavItems.map((item) => {

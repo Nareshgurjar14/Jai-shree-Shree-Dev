@@ -4,11 +4,14 @@ export type DietType = 'regular' | 'irregular' | 'none';
 export type MealType = 'breakfast' | 'lunch' | 'dinner';
 export type TransferStatus = 'pending' | 'approved' | 'rejected';
 
+export type TransactionApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export type TransactionCategory =
   | 'diet_charge'
   | 'regular_diet_charge'
   | 'manual_received'
   | 'manual_spent'
+  | 'manual_consumed'
   | 'goods_supplied'
   | 'transfer_in'
   | 'transfer_out';
@@ -115,6 +118,10 @@ export interface LedgerTransaction {
   paymentMethod?: string;
   counterparty?: string;
   refId?: string;
+  approvalStatus?: TransactionApprovalStatus;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  rejectionReason?: string;
   entryByUid: string;
   entryByName: string;
   entryByRole: UserRole;
@@ -192,6 +199,8 @@ export interface AccountLedgerSummary {
   totalPaymentsReceived: number;
   totalMoneyReceived: number;
   totalMoneySpent: number;
+  totalMoneyConsumed: number;
+  pendingCount: number;
   monthTransactions: LedgerTransaction[];
   allTransactionsUpToMonth: LedgerTransaction[];
 }
