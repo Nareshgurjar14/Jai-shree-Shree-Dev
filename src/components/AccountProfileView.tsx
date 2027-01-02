@@ -93,6 +93,8 @@ export function AccountProfileView({
   const isManager = userMapping.role === 'manager';
   const isSelf = userMapping.accountId === account.id || userMapping.uid === account.authUid;
   const canUploadMedia = isManager || isSelf;
+  const showProfileTransfer = account.accountType === 'consumer' && !isManager;
+  const showTopTransfer = !showProfileTransfer;
 
   // Regular Food Consumers MUST NOT see or use manual Diet Entry
   const canAddDiet =
@@ -468,7 +470,7 @@ export function AccountProfileView({
   return (
     <div className="space-y-5">
       {/* Top Action Strip — single row on all screens */}
-      {(onBack || account.accountType !== 'consumer' || isManager) && (
+      {(onBack || showTopTransfer || isManager) && (
         <div className="flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
           {onBack ? (
             <button
@@ -485,7 +487,7 @@ export function AccountProfileView({
           )}
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
-            {account.accountType !== 'consumer' && (
+            {showTopTransfer && (
               <button
                 type="button"
                 onClick={() => onStartTransfer(account)}
@@ -616,7 +618,7 @@ export function AccountProfileView({
             </div>
           </div>
 
-          {/* QR Code Slot (Seller) / Payment Transfer Slot (Consumer) */}
+          {/* QR Code Slot (Manager / Seller) / Payment Transfer Slot (Consumer self-view) */}
           {account.accountType !== 'manager' && (
             <div className="flex items-center gap-3 shrink-0">
               {qrUrl && (
@@ -633,7 +635,7 @@ export function AccountProfileView({
                   />
                 </button>
               )}
-              {account.accountType === 'consumer' ? (
+              {showProfileTransfer ? (
                 <button
                   type="button"
                   onClick={() => onStartTransfer(account)}
