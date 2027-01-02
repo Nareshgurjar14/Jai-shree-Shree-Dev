@@ -14,7 +14,7 @@ import {
   signInWithMemberUserId,
 } from '../lib/firestoreService';
 import type { UserIdDirectory, UserMapping, UserRole } from '../types/mess';
-import { MessLogo } from './GlassUI';
+import { KitchenBackdrop, MessLogo } from './GlassUI';
 
 interface LoginViewProps {
   onSuccessMessage: (msg: string) => void;
@@ -140,6 +140,7 @@ export function LoginView({
 
   return (
     <div className="mess-canvas flex flex-col items-center justify-center p-4 sm:p-6 min-h-dvh">
+      <KitchenBackdrop />
       <div className="fixed top-4 right-4 z-20">
         <button
           type="button"
@@ -152,7 +153,7 @@ export function LoginView({
       </div>
 
       <div className="w-full max-w-[420px] relative z-10">
-        <div className="glass-panel-strong rounded-[28px] p-6 sm:p-8">
+        <div className="glass-bronze-card rounded-[28px] p-6 sm:p-8">
           <div className="flex flex-col items-center text-center mb-6">
             <div className="mb-3">
               <MessLogo className="w-24 h-24 shadow-lg" rounded="rounded-3xl" />
@@ -190,7 +191,7 @@ export function LoginView({
                 }}
                 className={`py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   selectedRole === item.id
-                    ? 'bg-white dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-sm'
+                    ? 'bg-white dark:bg-[#2f6185]/35 text-[var(--text-primary)] ring-1 ring-[var(--bronze-ring)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >

@@ -467,74 +467,85 @@ export function AccountProfileView({
 
   return (
     <div className="space-y-5">
-      {/* Top Action Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="glass-panel px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 hover:bg-white/80 dark:hover:bg-slate-800/80 cursor-pointer min-h-[42px]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
-        ) : (
-          <div />
-        )}
+      {/* Top Action Strip — single row on all screens */}
+      {(onBack || account.accountType !== 'consumer' || isManager) && (
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back"
+              className="glass-panel px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-white/80 dark:hover:bg-slate-800/80 cursor-pointer min-h-[38px] sm:min-h-[42px] shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+          ) : (
+            <div />
+          )}
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => onStartTransfer(account)}
-            className="btn-azure px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer min-h-[42px]"
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-            Transfer Payment
-          </button>
-          {isManager && (
-            <>
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
+            {account.accountType !== 'consumer' && (
               <button
                 type="button"
-                onClick={() => {
-                  setNewUserId(account.userId);
-                  setChangeIdOpen(true);
-                }}
-                className="glass-panel px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer min-h-[42px]"
+                onClick={() => onStartTransfer(account)}
+                className="btn-azure px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold flex items-center gap-1 sm:gap-2 cursor-pointer min-h-[38px] sm:min-h-[42px] whitespace-nowrap shrink-0"
               >
-                <KeyRound className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                User ID
+                <ArrowLeftRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>
+                  Transfer<span className="hidden sm:inline"> Payment</span>
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditName(account.name);
-                  setEditMobile(account.mobile);
-                  setEditAddress(account.address || '');
-                  setEditUserId(account.userId);
-                  setEditStatus(account.status);
-                  setEditDietType(account.dietType);
-                  setEditEmail(account.linkedEmail || '');
-                  setEditAccOpen(true);
-                }}
-                className="glass-panel px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer min-h-[42px]"
-              >
-                <Edit3 className="w-4 h-4" />
-                Edit
-              </button>
-              {account.accountType !== 'manager' && (
+            )}
+            {isManager && (
+              <>
                 <button
                   type="button"
-                  onClick={() => setDeleteAccOpen(true)}
-                  className="glass-panel px-3 py-2 rounded-xl text-xs font-semibold text-pay flex items-center gap-1.5 cursor-pointer min-h-[42px]"
-                  aria-label="Delete account"
+                  onClick={() => {
+                    setNewUserId(account.userId);
+                    setChangeIdOpen(true);
+                  }}
+                  aria-label="Change User ID"
+                  className="glass-panel px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-sm font-semibold flex items-center gap-1 sm:gap-1.5 cursor-pointer min-h-[38px] sm:min-h-[42px] whitespace-nowrap shrink-0"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <KeyRound className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span>
+                    <span className="hidden sm:inline">User </span>ID
+                  </span>
                 </button>
-              )}
-            </>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditName(account.name);
+                    setEditMobile(account.mobile);
+                    setEditAddress(account.address || '');
+                    setEditUserId(account.userId);
+                    setEditStatus(account.status);
+                    setEditDietType(account.dietType);
+                    setEditEmail(account.linkedEmail || '');
+                    setEditAccOpen(true);
+                  }}
+                  aria-label="Edit account"
+                  className="glass-panel px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-sm font-semibold flex items-center gap-1 sm:gap-1.5 cursor-pointer min-h-[38px] sm:min-h-[42px] whitespace-nowrap shrink-0"
+                >
+                  <Edit3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span>Edit</span>
+                </button>
+                {account.accountType !== 'manager' && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteAccOpen(true)}
+                    className="glass-panel px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-pay flex items-center justify-center cursor-pointer min-h-[38px] sm:min-h-[42px] shrink-0"
+                    aria-label="Delete account"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Profile Header Card */}
       <div className="glass-panel-strong rounded-3xl p-5 sm:p-6">
@@ -605,7 +616,7 @@ export function AccountProfileView({
             </div>
           </div>
 
-          {/* QR Code Slot (Consumer & Seller) */}
+          {/* QR Code Slot (Seller) / Payment Transfer Slot (Consumer) */}
           {account.accountType !== 'manager' && (
             <div className="flex items-center gap-3 shrink-0">
               {qrUrl && (
@@ -622,31 +633,42 @@ export function AccountProfileView({
                   />
                 </button>
               )}
-              {canUploadMedia && (
-                <>
-                  <input
-                    ref={qrInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleFileUpload(e, 'qr')}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => qrInputRef.current?.click()}
-                    disabled={uploading === 'qr'}
-                    className="glass-input px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer"
-                  >
-                    {uploading === 'qr' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : qrUrl ? (
-                      <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    ) : (
-                      <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    )}
-                    {qrUrl ? 'Update QR' : 'Upload QR'}
-                  </button>
-                </>
+              {account.accountType === 'consumer' ? (
+                <button
+                  type="button"
+                  onClick={() => onStartTransfer(account)}
+                  className="btn-azure px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                  Payment Transfer
+                </button>
+              ) : (
+                canUploadMedia && (
+                  <>
+                    <input
+                      ref={qrInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, 'qr')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => qrInputRef.current?.click()}
+                      disabled={uploading === 'qr'}
+                      className="glass-input px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                    >
+                      {uploading === 'qr' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : qrUrl ? (
+                        <QrCode className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      ) : (
+                        <Upload className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      )}
+                      {qrUrl ? 'Update QR' : 'Upload QR'}
+                    </button>
+                  </>
+                )
               )}
             </div>
           )}

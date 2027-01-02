@@ -30,6 +30,7 @@ import {
   AccountAvatar,
   ErrorBoundary,
   FullPageLoader,
+  KitchenBackdrop,
   MessLogo,
   ToastContainer,
 } from './components/GlassUI';
@@ -650,6 +651,7 @@ function MessManagerShell() {
 
   return (
     <div className="mess-canvas flex min-h-dvh">
+      <KitchenBackdrop />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
       {/* Desktop Glass Sidebar */}
@@ -701,8 +703,8 @@ function MessManagerShell() {
                   onClick={() => handleNavigate(item.id)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
                     active
-                      ? 'bg-sky-500/16 text-sky-700 dark:text-sky-200 shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:bg-white/50 dark:hover:bg-slate-800/40 hover:text-[var(--text-primary)]'
+                      ? 'bg-[#2f6185]/14 dark:bg-[#86badc]/16 text-[#1e4a69] dark:text-[#d9eaf6] ring-1 ring-[var(--bronze-ring)] shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:bg-white/55 dark:hover:bg-slate-800/40 hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
@@ -759,14 +761,9 @@ function MessManagerShell() {
           <header className="glass-panel rounded-2xl px-2.5 sm:px-3.5 h-12 sm:h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <MessLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" rounded="rounded-lg sm:rounded-xl" />
-              <div className="min-w-0">
-                <p className="font-display font-extrabold text-sm sm:text-base tracking-tight truncate leading-tight">
-                  Mess Manager
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-sky-700 dark:text-sky-300 truncate leading-tight">
-                  {userMapping.name}
-                </p>
-              </div>
+              <p className="font-display font-extrabold text-sm sm:text-base tracking-tight truncate leading-tight">
+                Mess Manager
+              </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {isManager && (
@@ -949,7 +946,7 @@ function MessManagerShell() {
                   type="button"
                   onClick={() => handleNavigate(item.id)}
                   className={`flex flex-col items-center justify-center gap-0.5 h-full cursor-pointer transition-colors ${
-                    active ? 'text-sky-700 dark:text-sky-300' : 'text-[var(--text-muted)]'
+                    active ? 'text-[#2f6185] dark:text-[#d9a574]' : 'text-[var(--text-muted)]'
                   }`}
                 >
                   <Icon className="w-5 h-5" />

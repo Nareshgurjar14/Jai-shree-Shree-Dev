@@ -13,7 +13,7 @@ import { formatINR } from '../lib/format';
 import { formatReadableError } from '../lib/firebase';
 import { createBranch, updateBranchSettings } from '../lib/firestoreService';
 import type { Branch, UserMapping } from '../types/mess';
-import { MessLogo, Modal } from './GlassUI';
+import { KitchenBackdrop, MessLogo, Modal } from './GlassUI';
 
 interface BranchViewProps {
   mode: 'onboarding' | 'settings';
@@ -187,13 +187,14 @@ export function BranchView({
   if (mode === 'onboarding') {
     return (
       <div className="mess-canvas flex flex-col items-center justify-center p-4 sm:p-6 min-h-dvh">
+        <KitchenBackdrop />
         <div className="w-full max-w-2xl relative z-10 space-y-5">
-          <div className="glass-panel-strong rounded-3xl p-6 sm:p-8">
+          <div className="glass-bronze-card rounded-3xl p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4 mb-6">
               <div className="flex items-center gap-3.5">
                 <MessLogo className="w-12 h-12" rounded="rounded-2xl" />
                 <div>
-                  <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">Welcome Sir</p>
+                  <p className="text-xs font-semibold text-bronze">Welcome Sir</p>
                   <h1 className="font-display text-2xl font-bold leading-tight">
                     {userMapping.name}
                   </h1>
@@ -237,7 +238,7 @@ export function BranchView({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-display text-base font-bold">{b.branchName}</span>
-                        <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+                        <Building2 className="w-4 h-4 text-slate-accent shrink-0 mt-0.5" />
                       </div>
                       <p className="text-xs text-[var(--text-secondary)] line-clamp-2">{b.address}</p>
                       <div className="pt-1 border-t border-[var(--glass-hairline)] flex items-center justify-between text-xs text-[var(--text-muted)]">
@@ -304,13 +305,13 @@ export function BranchView({
               type="button"
               onClick={() => onSelectBranch(b)}
               className={`glass-panel glass-interactive rounded-2xl p-4 text-left flex flex-col gap-2 cursor-pointer ${
-                isCurrent ? 'ring-2 ring-sky-500/70' : ''
+                isCurrent ? 'ring-2 ring-[var(--bronze-border)]' : ''
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display font-bold text-base truncate">{b.branchName}</span>
                 {isCurrent && (
-                  <span className="text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1 shrink-0">
+                  <span className="text-xs font-semibold text-bronze flex items-center gap-1 shrink-0">
                     <Check className="w-3.5 h-3.5" />
                     Active
                   </span>

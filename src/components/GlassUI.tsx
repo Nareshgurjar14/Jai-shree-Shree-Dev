@@ -1,9 +1,31 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
+import kitchenBgBottom from '../assets/images/kitchen_bg_bottom_1798904461320.jpg';
+import kitchenBgTop from '../assets/images/kitchen_bg_top_1798904461377.jpg';
 import { getInitials } from '../lib/format';
 import type { ToastMessage } from '../types/mess';
 
 export const MESS_LOGO_SRC = '/assets/aistudio/1797876970055_d299f33c.png';
+
+/** Subtle watercolor kitchenware backdrop matching the soft sky-blue & bronze porcelain theme */
+export function KitchenBackdrop() {
+  return (
+    <div className="fixed inset-0 pointer-events-none select-none overflow-hidden z-0" aria-hidden="true">
+      <img
+        src={kitchenBgTop}
+        alt=""
+        className="kitchen-top-mask absolute -top-2 -right-4 w-[82vw] max-w-[540px] sm:w-[58vw] lg:w-[44vw] h-auto object-contain object-right-top"
+        draggable={false}
+      />
+      <img
+        src={kitchenBgBottom}
+        alt=""
+        className="kitchen-bottom-mask absolute bottom-0 left-0 right-0 w-full max-h-[30vh] sm:max-h-[34vh] object-cover object-bottom"
+        draggable={false}
+      />
+    </div>
+  );
+}
 
 /** Official Mess Manager brand logo matching the provided reference image */
 export function MessLogo({
@@ -221,7 +243,8 @@ export function ToastContainer({
 export function FullPageLoader({ message = 'Synchronizing cloud ledger...' }: { message?: string }) {
   return (
     <div className="mess-canvas flex items-center justify-center p-6">
-      <div className="glass-panel-strong rounded-[32px] px-8 py-8 flex flex-col items-center gap-4 text-center max-w-xs w-full relative z-10">
+      <KitchenBackdrop />
+      <div className="glass-bronze-card rounded-[32px] px-8 py-8 flex flex-col items-center gap-4 text-center max-w-xs w-full relative z-10">
         <MessLogo className="w-24 h-24 shadow-lg" rounded="rounded-3xl" />
         <div>
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
@@ -229,7 +252,7 @@ export function FullPageLoader({ message = 'Synchronizing cloud ledger...' }: { 
           </h1>
           <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">{message}</p>
         </div>
-        <Loader2 className="w-6 h-6 text-sky-500 animate-spin" />
+        <Loader2 className="w-6 h-6 text-bronze animate-spin" />
       </div>
     </div>
   );
